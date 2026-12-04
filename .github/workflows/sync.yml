@@ -1,0 +1,66 @@
+name: Refresh dashboard
+on:
+  schedule:
+    - cron: "7 * * * *"   # every hour
+  workflow_dispatch:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: dashboard
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+
+      # The store (all synced history) is kept encrypted in the Actions cache, never in the repo.
+      - name: Restore saved store
+        uses: actions/cache/restore@v4
+        with:
+          path: .store
+          key: store-${{ github.run_id }}
+          restore-keys: store-
+
+      - name: Sync and write data files
+        id: data
+        run: npx tsx scripts/build-data.mts
+        env:
+          DASHBOARD_CONFIG: ${{ secrets.DASHBOARD_CONFIG }}
+          STORE_KEY: ${{ secrets.STORE_KEY }}
+          LEMLIST_API_KEY: ${{ secrets.LEMLIST_API_KEY }}
+          ELEVENLABS_API_KEY: ${{ secrets.ELEVENLABS_API_KEY }}
+
+      - name: Save store
+        uses: actions/cache/save@v4
+        with:
+          path: .store
+          key: store-${{ github.run_id }}
+
+      - run: npx next build
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: out
+      - id: deploy
+        uses: actions/deploy-pages@v4
+
+      # Pages still go out with a "data may be out of date" banner. This makes the run red so GitHub emails you.
+      - name: Fail if the sync had errors
+        if: steps.data.outputs.sync_ok != 'true'
+        run: exit 1

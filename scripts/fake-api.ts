@@ -1,0 +1,25 @@
+// A stand-in for the Lemlist and ElevenLabs APIs, for tests and the local demo. Newest first, like the real ones.
+export type FakeAct = { _id: string; type: string; createdAt: string; campaignId: string; campaignName: string; leadId: string; leadCompanyName?: string; isFirst: boolean; bot?: boolean };
+export type FakeConv = { conversation_id: string; agent_id: string; agent_name: string; start_time_unix_secs: number; call_duration_secs: number; message_count: number; status: string; call_successful: string };
+
+export function fakeApi(acts: FakeAct[], convs: FakeConv[], campaigns: { _id: string; name: string; status: string }[] = []) {
+  const sorted = [...acts].sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1));
+  return (async (input: string | URL) => {
+    const u = new URL(String(input)), sp = u.searchParams;
+    const json = (d: unknown) => new Response(JSON.stringify(d), { status: 200 });
+    if (u.pathname === "/api/campaigns") return json(sp.get("page") === "1" ? campaigns : []);
+    if (u.pathname === "/api/activities") {
+      let rows = sorted;
+      if (sp.get("maxDate")) rows = rows.filter((a) => a.createdAt <= sp.get("maxDate")!);
+      if (sp.get("minDate")) rows = rows.filter((a) => a.createdAt >= sp.get("minDate")!);
+      const off = Number(sp.get("offset") ?? 0);
+      return json(rows.slice(off, off + 100));
+    }
+    if (u.pathname.endsWith("/agents")) return json({ agents: [...new Map(convs.map((c) => [c.agent_id, { agent_id: c.agent_id, name: c.agent_name }])).values()], has_more: false });
+    if (u.pathname.endsWith("/conversations")) {
+      const start = Number(sp.get("cursor") ?? 0);
+      return json({ conversations: convs.slice(start, start + 100), has_more: start + 100 < convs.length, next_cursor: String(start + 100) });
+    }
+    return new Response("nope", { status: 404 });
+  }) as typeof fetch;
+}

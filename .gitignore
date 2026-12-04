@@ -1,0 +1,9 @@
+node_modules
+.next
+out
+.store
+public/data
+config/dashboard.json
+.env*
+next-env.d.ts
+*.tsbuildinfo

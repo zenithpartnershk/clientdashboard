@@ -1,0 +1,21 @@
+{
+  "timezone": "Asia/Singapore",
+  "minCallMessages": 3,
+  "teamToken": "REPLACE-with-24-or-more-random-characters",
+  "clients": [
+    {
+      "name": "Example Client",
+      "prefixes": ["Example"],
+      "token": "REPLACE-with-a-different-random-string",
+      "agents": ["ElevenLabs agent name or id"],
+      "showCompanies": true
+    }
+  ],
+  "meetings": [
+    {
+      "client": "Example Client", "lead": "Jane Tan", "company": "Example Pte Ltd",
+      "status": "booked", "date": "2026-12-10", "note": "Optional note, team page only",
+      "budget": 2, "authority": 3, "need": 2, "timeline": 1
+    }
+  ]
+}
