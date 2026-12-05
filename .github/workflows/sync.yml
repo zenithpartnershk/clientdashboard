@@ -46,6 +46,7 @@ jobs:
           STORE_KEY: ${{ secrets.STORE_KEY }}
           LEMLIST_API_KEY: ${{ secrets.LEMLIST_API_KEY }}
           ELEVENLABS_API_KEY: ${{ secrets.ELEVENLABS_API_KEY }}
+          MEETINGS_SHEET_URL: ${{ secrets.MEETINGS_SHEET_URL }}
 
       - name: Save store
         uses: actions/cache/save@v4

@@ -5,8 +5,8 @@ import { parseCampaignName, type ClientPrefix } from "./parse";
 type Opts = { lemlistKey?: string; elevenKey?: string; fetchFn?: typeof fetch; budgetMs?: number; now?: Date };
 export type SyncResult = { ok: boolean; activities: number; calls: number; backfillDone: boolean; errors: string[] };
 
-const getState = async (k: string) => (await q<{ value: string }>(`select value from sync_state where key=$1`, [k]))[0]?.value;
-const setState = (k: string, v: string) =>
+export const getState = async (k: string) => (await q<{ value: string }>(`select value from sync_state where key=$1`, [k]))[0]?.value;
+export const setState = (k: string, v: string) =>
   q(`insert into sync_state (key,value) values ($1,$2) on conflict (key) do update set value=excluded.value`, [k, v]);
 
 export async function upsertCampaigns(rows: { id: string; name: string; status?: string | null; createdAt?: string | null }[]) {

@@ -158,3 +158,26 @@ test("config is checked before use", () => {
   expect(() => parseConfig(JSON.stringify({ teamToken: "short", clients: [{ name: "A", prefixes: ["A"], token: TOK.acme }] }))).toThrow(/24\+/);
   expect(() => parseConfig(JSON.stringify({ teamToken: TOK.acme, clients: [{ name: "A", prefixes: ["A"], token: TOK.acme }] }))).toThrow(/differ/);
 });
+
+test("meetings sheet: reads good rows, reports bad ones", async () => {
+  const { meetingsFromCsv, parseCsv } = await import("@/lib/sheet");
+  expect(parseCsv('a,b\r\n"x, ""y""\nz",2\n\n')).toEqual([["a", "b"], ['x, "y"\nz', "2"]]);
+  const csv = [
+    "Client,Lead,Company,Status,Date,Budget,Authority,Need,Timeline,Note",
+    'acme,Ann One,"One, Ltd",Booked,2026-12-01,3,Decision maker,2,1,"Said ""yes"""',
+    "ACME,Bob Two,,in process,,,,,,",
+    "Acme,Cat Three,,booked,5 Dec 2026,2,2,2,2,",
+    "Nobody,Dan Four,,booked,2026-12-01,,,,,",
+    "Acme,,,booked,,,,,,",
+    "Acme,Eve Five,,maybe,,,,,,",
+    "Acme,Fay Six,,booked,05/12/2026,9,,,,",
+  ].join("\n");
+  const { meetings, problems } = meetingsFromCsv(csv, cfg);
+  expect(meetings.map((m) => m.lead)).toEqual(["Ann One", "Bob Two", "Cat Three", "Fay Six"]);
+  expect(meetings[0]).toEqual({ client: "Acme", lead: "Ann One", company: "One, Ltd", status: "booked", date: "2026-12-01", note: 'Said "yes"', budget: 3, authority: 3, need: 2, timeline: 1 });
+  expect(meetings[1]).toEqual({ client: "Acme", lead: "Bob Two", status: "in_process" });
+  expect(meetings[2].date).toBe("2026-12-05");
+  expect(meetings[3]).toEqual({ client: "Acme", lead: "Fay Six", status: "booked" });
+  expect(problems).toHaveLength(5);
+  expect(meetingsFromCsv("lead,status\nx,booked", cfg).problems[0]).toContain('"client"');
+});

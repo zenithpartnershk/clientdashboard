@@ -43,6 +43,19 @@ See `config/dashboard.example.json`. Paste the whole JSON into the `DASHBOARD_CO
   Qualified at 6 of 12 or more. Clients see counts and score totals. Only the team page shows names and notes.
 - `minCallMessages`: a call counts only with more than this many messages. Default 3.
 
+### Meetings in a Google Sheet (optional)
+
+Easier than editing the secret for every meeting.
+
+1. Make a sheet with these headers in row 1: `client, lead, company, status, date, budget, authority, need, timeline, note`
+   (see `config/meetings-template.csv`). `status` is `booked` or `in process`. `date` is `YYYY-MM-DD`. Scores are 1, 2 or 3.
+   `client` is the client's name or campaign prefix from the config.
+2. File → Share → Publish to web → pick that tab → "Comma-separated values (.csv)" → Publish. Copy the link.
+3. Save the link as the `MEETINGS_SHEET_URL` secret.
+
+Rows show up on the next run. A row with a mistake is skipped and listed on the team page. If the sheet cannot be reached,
+the last good copy is used. Anyone who has the published link can read the sheet, so treat it like the other secrets.
+
 A config change shows up on the next run. Run the workflow by hand to see it sooner.
 
 ## Good to know

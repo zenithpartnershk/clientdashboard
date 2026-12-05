@@ -5,7 +5,8 @@ import { dirname } from "node:path";
 import { loadConfig } from "../src/lib/config.ts";
 import { applyClients, dumpStore, openDb } from "../src/lib/db.ts";
 import { buildPayloads } from "../src/lib/export.ts";
-import { reparseCampaigns, runSync } from "../src/lib/sync.ts";
+import { meetingsFromCsv } from "../src/lib/sheet.ts";
+import { getState, reparseCampaigns, runSync, setState } from "../src/lib/sync.ts";
 
 const STORE = process.env.STORE_FILE ?? ".store/store.bin";
 const OUT = process.env.DATA_DIR ?? "public/data";
@@ -42,6 +43,26 @@ const result = await runSync({
   budgetMs: Number(process.env.SYNC_BUDGET_MS ?? 20 * 60_000),
 });
 console.log(JSON.stringify(result));
+
+// Meetings sheet (optional). If it cannot be read, the last good copy is used and the team page says so.
+const sheetUrl = process.env.MEETINGS_SHEET_URL;
+if (sheetUrl) {
+  let csv = await getState("meetings_csv");
+  try {
+    if (!/^https:\/\//.test(sheetUrl)) throw new Error("link must start with https://");
+    const res = await fetch(sheetUrl, { redirect: "follow" });
+    const text = await res.text();
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    if (/^\s*<(!doctype|html)/i.test(text)) throw new Error("got a web page, not CSV. Use File > Share > Publish to web > CSV.");
+    csv = text; await setState("meetings_csv", text);
+  } catch (e) { result.errors.push(`Meetings sheet could not be read (${e instanceof Error ? e.message : e}). ${csv ? "Showing the last good copy." : "No meetings from the sheet yet."}`); }
+  if (csv) {
+    const { meetings, problems } = meetingsFromCsv(csv, cfg);
+    cfg.meetings = [...(cfg.meetings ?? []), ...meetings];
+    result.errors.push(...problems.slice(0, 20));
+    console.log(`Meetings sheet: ${meetings.length} rows used, ${problems.length} problems.`);
+  }
+}
 
 mkdirSync(dirname(STORE), { recursive: true });
 writeFileSync(STORE, seal(await dumpStore()));
