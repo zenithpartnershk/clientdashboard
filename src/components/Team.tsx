@@ -7,6 +7,13 @@ import type { ClientPayload, TeamPayload } from "@/lib/payload";
 
 const num = (n: number) => n.toLocaleString("en-US");
 
+function LinkBox({ url, copied, onCopy }: { url: string; copied: boolean; onCopy: () => void }) {
+  return (<span className="linkbox">
+    <input readOnly value={url} aria-label="Client link" onFocus={(e) => e.currentTarget.select()} />
+    <button type="button" onClick={onCopy} aria-live="polite">{copied ? "Copied" : "Copy link"}</button>
+    <a href={url} target="_blank" rel="noreferrer">Open</a></span>);
+}
+
 export default function Team({ t, load }: { t: TeamPayload; load: (token: string) => Promise<ClientPayload> }) {
   const [data, setData] = useState<Record<string, ClientPayload>>({});
   const [view, setView] = useState<string | null>(null);
@@ -26,6 +33,7 @@ export default function Team({ t, load }: { t: TeamPayload; load: (token: string
           {t.clients.map((c) => <button key={c.token} type="button" aria-pressed={view === c.token} onClick={() => setView(c.token)}>{c.name}</button>)}
         </div>
       </div>
+      {view && <div className="sharebar"><span className="muted small">Client link, safe to share with this client</span><LinkBox url={link(view)} copied={copied === view} onCopy={() => copy(view)} /></div>}
       {view && (data[view] ? <Dashboard key={view} p={data[view]} names={t.campaignNames[view] ?? []} /> : <div className="empty" role="status">Loading the latest numbers.</div>)}
       {!view && <>
         <header className="nav"><b>Outbound report · team view</b><span className="muted">Updated {when(t.lastOkAt ?? t.generatedAt, t.tz)} · {t.tz} time</span></header>
@@ -42,8 +50,14 @@ export default function Team({ t, load }: { t: TeamPayload; load: (token: string
             return (<tr key={c.token}><td><button type="button" className="linkish" onClick={() => setView(c.token)}>{c.name}</button></td>
               {k ? <><td>{num(k.outreach)}</td><td>{num(k.emailsSent)}</td><td>{num(k.linkedinActions)}</td><td>{num(k.calls)}</td><td>{num(k.replies)}</td><td>{num(k.interested)}</td>
                 <td>{num(meetingStats(p.meetings, range.from).booked)}</td></> : <td colSpan={7} className="muted">Loading…</td>}
-              <td className="l"><a href={`?c=${c.token}`} target="_blank" rel="noreferrer">Open client view</a> <button type="button" onClick={() => copy(c.token)}>{copied === c.token ? "Copied" : "Copy link"}</button></td></tr>);
+              <td className="l"><button type="button" onClick={() => copy(c.token)}>{copied === c.token ? "Copied" : "Copy link"}</button></td></tr>);
           })}</tbody></table></div></section>
+
+        <section><h2>Client links</h2>
+          <div className="links">{t.clients.map((c) => (
+            <div key={c.token}><b>{c.name}</b><LinkBox url={link(c.token)} copied={copied === c.token} onCopy={() => copy(c.token)} /></div>))}</div>
+          <p className="note">Each link opens that client's page only, with totals and no names. Anyone who has a link can open it. Never share the link to this team page.</p>
+        </section>
 
         <section><h2>Meetings and BANT scores</h2>
           {t.meetings.length ? <div className="scroll" tabIndex={0} role="region" aria-label="Meetings table"><table>

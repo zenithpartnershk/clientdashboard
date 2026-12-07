@@ -121,3 +121,9 @@ footer b { color: var(--text); }
 @media print { .filters, .nav button { display: none; } section { break-inside: avoid; } }
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 td a + button { margin-left: var(--s2); }
+.links > div { display: grid; grid-template-columns: 180px 1fr; gap: var(--s3); align-items: center; padding: var(--s2) 0; border-bottom: 1px solid var(--hairline); }
+.linkbox { display: flex; gap: var(--s2); align-items: center; min-width: 0; }
+.linkbox input { flex: 1; min-width: 0; font-family: ui-monospace, Menlo, monospace; font-size: 0.8125rem; }
+.linkbox button { white-space: nowrap; }
+.sharebar { display: grid; gap: var(--s1); padding: 0 0 var(--s4); }
+@media (max-width: 900px) { .links > div { grid-template-columns: 1fr; gap: var(--s1); } }
