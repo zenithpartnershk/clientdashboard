@@ -40,7 +40,8 @@ See `config/dashboard.example.json`. Paste the whole JSON into the `DASHBOARD_CO
 - `clients[].agents`: ElevenLabs agent names or ids. The team page lists agents not yet given to a client.
 - `clients[].showCompanies`: set `false` to hide the "companies this week" list from that client.
 - `meetings[]`: booked and in-process meetings with BANT scores (budget, authority, need, timeline, 1 to 3 each).
-  Qualified at 6 of 12 or more. Clients see counts and score totals. Only the team page shows names and notes.
+  Qualified at 6 of 12 or more. Clients see one line per meeting: date, company, status, scores and a Hot, Warm or Early rating.
+  The company is left out when `showCompanies` is `false`. Only the team page shows the person and the note.
 - `minCallMessages`: a call counts only with more than this many messages. Default 3.
 
 ### Meetings in a Google Sheet (optional)

@@ -63,7 +63,7 @@ export default function Dashboard({ p, names }: { p: ClientPayload; names?: Camp
   const showLi = channel === "all" || channel === "linkedin", showCalls = (channel === "all" && sprint == null) || callsOnly;
   const funnel: [string, number][] = [["Prospects reached", k.reached], ["Replied", k.replies], ["Interested", k.interested], ["Meetings booked", meet.booked]];
   const top = Math.max(1, ...funnel.map((x) => x[1]));
-  const st = k.standing, booked = meet.shown.filter((m) => m.status === "booked");
+  const st = k.standing, hasCo = meet.shown.some((m) => m.company);
   const quiet = k.outreach === 0 && k.replies === 0;
 
   return (
@@ -154,17 +154,21 @@ export default function Dashboard({ p, names }: { p: ClientPayload; names?: Camp
           <div><b>{num(meet.scored)}</b><div className="muted small">Scored so far</div></div>
           <div><b>{num(meet.inProcess)}</b><div className="muted small">In process</div></div>
         </div>
-        {meet.scored > 0 && <><h3>BANT scorecard · {num(meet.scored)} scored {meet.scored === 1 ? "meeting" : "meetings"}</h3>
-          <div className="scroll" tabIndex={0} role="region" aria-label="BANT scorecard table"><table className="scorecard">
-            <thead><tr><th scope="col"><span className="sr">Part</span></th><th scope="col">Score 1</th><th scope="col">Score 2</th><th scope="col">Score 3</th><th scope="col">Average</th></tr></thead>
-            <tbody>{BANT.map((b) => {
-              const vals = booked.map((m) => m[b.key]).filter((x): x is number => x != null);
-              return (<tr key={b.key}><td>{b.label}</td>
-                {[1, 2, 3].map((lv) => <td key={lv}><b>{vals.filter((x) => x === lv).length}</b> <span className="muted small">{b.levels[lv - 1]}</span></td>)}
-                <td>{vals.length ? (vals.reduce((a, x) => a + x, 0) / vals.length).toFixed(1) : "–"}</td></tr>);
+        {meet.shown.length > 0 && <><h3>Each meeting</h3>
+          <div className="scroll" tabIndex={0} role="region" aria-label="Meetings table"><table className="meetings">
+            <thead><tr><th scope="col">Date</th>{hasCo && <th scope="col" className="l">Company</th>}<th scope="col" className="l">Status</th>
+              {BANT.map((b) => <th scope="col" className="l" key={b.key}>{b.label}</th>)}<th scope="col">Score</th><th scope="col" className="l">Rating</th></tr></thead>
+            <tbody>{[...meet.shown].sort((a, b) => (b.date ?? "9").localeCompare(a.date ?? "9")).map((m, i) => {
+              const total = bantTotal(m), tier = total == null ? null : total >= 10 ? "Hot" : total >= QUALIFIED_AT ? "Warm" : "Early";
+              return (<tr key={i}><td>{m.date ? day(m.date, { day: "numeric", month: "short", year: "numeric" }) : "Date to be set"}</td>
+                {hasCo && <td className="l">{m.company || "–"}</td>}
+                <td className="l">{m.status === "booked" ? "Booked" : "In process"}</td>
+                {BANT.map((b) => <td className="l" key={b.key}>{m[b.key] ? <span className={m[b.key] === 3 ? "top" : m[b.key] === 1 ? "muted" : ""}>{b.levels[m[b.key]! - 1]}</span> : <span className="muted">–</span>}</td>)}
+                <td>{total == null ? "–" : `${total} of 12`}</td>
+                <td className="l">{tier ? <span className={`tier ${tier.toLowerCase()}`}>{tier}</span> : <span className="muted">Not scored yet</span>}</td></tr>);
             })}</tbody></table></div></>}
         <p className="note">Booked means a time is confirmed or the meeting has happened. In process means the lead has agreed and a time is being arranged.
-          Each meeting is scored on budget, authority, need and timeline, 1 to 3 each. It counts as qualified at {QUALIFIED_AT} of 12 or more.</p>
+          Each meeting is scored on budget, authority, need and timeline, 1 to 3 each. Hot is 10 to 12. Warm is {QUALIFIED_AT} to 9 and counts as qualified. Early is under {QUALIFIED_AT}.</p>
       </section>
 
       {p.companies && <section><h2>Companies we are reaching this week</h2>

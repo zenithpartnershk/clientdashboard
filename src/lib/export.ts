@@ -62,8 +62,8 @@ export async function buildPayloads(cfg: Config, sync: Pick<SyncResult, "ok" | "
       kind: "client", name: c.name, ...base, minCallMessages: minMsgs,
       campaigns: campaigns.map(({ channel, sprint }) => ({ channel, sprint })),
       day0, ev: [...merged.values()], calls: calls.map((k) => [off(k.day), k.duration_secs, k.successful === "success" ? 1 : 0]),
-      // Clients get totals only: scores and dates, never who the meeting is with.
-      meetings: meetingRows(cfg, c.name, false), companies, weekStart,
+      // Clients get scores, dates and the company (unless switched off). Never the person or the note.
+      meetings: meetingRows(cfg, c.name, false, c.showCompanies !== false), companies, weekStart,
     };
   }
 
@@ -79,11 +79,12 @@ export async function buildPayloads(cfg: Config, sync: Pick<SyncResult, "ok" | "
   return files;
 }
 
-function meetingRows(cfg: Config, client: string | null, withNames: boolean): MeetingRow[] {
+function meetingRows(cfg: Config, client: string | null, withNames: boolean, withCompany = withNames): MeetingRow[] {
   const s = (v?: number) => (v != null && v >= 1 && v <= 3 ? Math.round(v) : null);
   return (cfg.meetings ?? []).filter((m) => client == null || m.client === client).map((m) => ({
     status: m.status === "booked" ? "booked" : "in_process", date: m.date && /^\d{4}-\d{2}-\d{2}$/.test(m.date) ? m.date : null,
     budget: s(m.budget), authority: s(m.authority), need: s(m.need), timeline: s(m.timeline),
-    ...(withNames ? { lead: m.lead, company: m.company ?? null, note: m.note ?? null, client: m.client } : {}),
+    ...(withCompany ? { company: m.company ?? null } : {}),
+    ...(withNames ? { lead: m.lead, note: m.note ?? null, client: m.client } : {}),
   }));
 }

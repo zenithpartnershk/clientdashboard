@@ -80,9 +80,11 @@ test("the store survives a save and reload", async () => {
   expect(await count("activities")).toBe(acts.length);
 });
 
-test("client file holds totals only: no people, no notes, no other client", () => {
+test("client file: no people, no notes, no other client; meeting company only when allowed", () => {
   const text = JSON.stringify(acme);
-  for (const secret of ["Secret Person", "Secret Co", "private note", "Globex", "h1", "act_", "lea_", TOK.globex, TOK.team]) expect(text, secret).not.toContain(secret);
+  expect(acme.meetings.map((m) => m.company)).toEqual(["Secret Co", null, null]);
+  expect(JSON.stringify(globex.meetings)).not.toContain("company");
+  for (const secret of ["Secret Person", "private note", "Globex", "h1", "act_", "lea_", TOK.globex, TOK.team]) expect(text, secret).not.toContain(secret);
   expect(Object.keys(files).sort()).toEqual(Object.values(TOK).sort());
   expect(text).not.toContain(A[1]);
   expect(team.campaignNames[TOK.acme].map((c) => c.name)).toEqual([A[1]]);
