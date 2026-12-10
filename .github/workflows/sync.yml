@@ -58,7 +58,15 @@ jobs:
       - uses: actions/upload-pages-artifact@v3
         with:
           path: out
+      # GitHub sometimes cannot find the upload for a few seconds. Try once, wait, try again.
       - id: deploy
+        uses: actions/deploy-pages@v4
+        continue-on-error: true
+      - name: Wait before second try
+        if: steps.deploy.outcome == 'failure'
+        run: sleep 30
+      - name: Deploy, second try
+        if: steps.deploy.outcome == 'failure'
         uses: actions/deploy-pages@v4
 
       # Pages still go out with a "data may be out of date" banner. This makes the run red so GitHub emails you.
