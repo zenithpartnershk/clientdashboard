@@ -44,13 +44,13 @@ export default function Team({ t, load }: { t: TeamPayload; load: (token: string
         <div className="filters"><div className="seg" role="group" aria-label="Timeframe">
           {PRESETS.map(([key, label]) => <button key={key} type="button" aria-pressed={rangeKey === key} onClick={() => setRangeKey(key)}>{label}</button>)}</div></div>
         <section><h2>This timeframe</h2><div className="scroll" tabIndex={0} role="region" aria-label="All clients table"><table>
-          <thead><tr><th>Client</th><th>Outreach actions</th><th>Emails sent</th><th>LinkedIn actions</th><th>Calls made</th><th>Replies</th><th>Interested</th><th>Meetings booked</th><th className="l">Client link</th></tr></thead>
+          <thead><tr><th>Client</th><th>Outreach actions</th><th>Emails sent</th><th>LinkedIn actions</th><th>Calls made</th><th>Replies</th><th>Interested</th><th>Meetings booked</th></tr></thead>
           <tbody>{t.clients.map((c) => {
             const p = data[c.token], k = p && kpis(p, { from: range.from, to: range.to, channel: "all", sprint: null });
             return (<tr key={c.token}><td><button type="button" className="linkish" onClick={() => setView(c.token)}>{c.name}</button></td>
               {k ? <><td>{num(k.outreach)}</td><td>{num(k.emailsSent)}</td><td>{num(k.linkedinActions)}</td><td>{num(k.calls)}</td><td>{num(k.replies)}</td><td>{num(k.interested)}</td>
                 <td>{num(meetingStats(p.meetings, range.from).booked)}</td></> : <td colSpan={7} className="muted">Loading…</td>}
-              <td className="l"><button type="button" onClick={() => copy(c.token)}>{copied === c.token ? "Copied" : "Copy link"}</button></td></tr>);
+              </tr>);
           })}</tbody></table></div></section>
 
         <section><h2>Client links</h2>

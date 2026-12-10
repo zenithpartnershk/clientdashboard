@@ -132,3 +132,23 @@ td a + button { margin-left: var(--s2); }
 .tier.hot { background: var(--accent); color: #192125; border-color: var(--accent); }
 .tier.warm { background: var(--accent-tint); }
 .tier.early { color: var(--muted); }
+.big { font-size: 1.5625rem; font-weight: 300; line-height: 1.25; margin: 0 0 var(--s4); } .big b { font-weight: 700; }
+.facts { display: grid; grid-template-columns: repeat(4, 1fr); gap: var(--s2); }
+.fact { background: var(--surface); padding: var(--s4); min-width: 0; }
+.fact .n { font-size: 2.6rem; font-weight: 300; line-height: 1.15; font-variant-numeric: tabular-nums; } .fact .n small { font-size: 1rem; color: var(--muted); }
+.fact .t { font-weight: 700; margin-top: var(--s1); } .fact .d { font-size: 0.8125rem; color: var(--muted); }
+.meter { height: 6px; background: var(--hairline); margin-top: var(--s3); } .meter i { display: block; height: 6px; background: var(--ink-fill); } .fact.mark .meter i { background: var(--accent); }
+@media (max-width: 900px) { .facts { grid-template-columns: 1fr 1fr; } .big { font-size: 1.25rem; } .fact .n { font-size: 2rem; } }
+/* Filters stay in reach on long pages (wide screens only: on phones they would eat the view). */
+@media (min-width: 901px) { .filters.sticky { position: sticky; top: 0; z-index: 5; background: var(--bg); padding: var(--s3) 0; margin-bottom: var(--s3); border-bottom: 1px solid var(--hairline); } }
+@media (max-width: 900px) {
+  /* Keep the row label in view while a wide table scrolls sideways. */
+  .scroll th:first-child, .scroll td:first-child { position: sticky; left: 0; background: var(--bg); }
+  /* Meetings read as stacked cards on phones: no sideways scroll. */
+  .meetings thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .meetings, .meetings tbody, .meetings tr, .meetings td { display: block; width: 100%; }
+  .meetings tr { padding: var(--s3) 0; border-bottom: 2px solid var(--divider); }
+  .meetings td, .meetings td:first-child { position: static; display: flex; justify-content: space-between; gap: var(--s4); text-align: right; white-space: normal; border: 0; padding: 3px 0; }
+  .meetings td::before { content: attr(data-label); color: var(--muted); font-size: 0.8125rem; text-align: left; flex: none; }
+  .meetings td:first-child { font-weight: 700; }
+}
