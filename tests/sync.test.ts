@@ -219,3 +219,15 @@ test("score edits from the team page are checked before they reach lemlist", asy
     .toEqual([{ contactId: "ctc_abc123", fields: { bantBudget: 1, bantAuthority: 3, bantNeed: 2, bantTimeline: 2 } }]);
   expect(parseEdits("not json")).toEqual([]); expect(parseEdits('{"c":1}')).toEqual([]);
 });
+
+test("the Claude scorer skips the thinking block and reads the JSON answer", async () => {
+  const { claudeScorer } = await import("@/lib/apis");
+  let body: { model?: string; max_tokens?: number } = {};
+  const reply = (content: object[], stop_reason = "end_turn") => (async (_u: unknown, init?: RequestInit) => { body = JSON.parse(String(init?.body));
+    return new Response(JSON.stringify({ id: "msg_1", type: "message", role: "assistant", model: "claude-haiku-5-5", content, stop_reason, usage: { input_tokens: 1, output_tokens: 1 } }), { status: 200, headers: { "content-type": "application/json" } }); }) as unknown as typeof fetch;
+  const good = [{ type: "thinking", thinking: "", signature: "x" }, { type: "text", text: 'Here: {"budget":1,"authority":3,"need":2,"timeline":3}' }];
+  expect(await claudeScorer("k", reply(good))("PROSPECT: yes", "CEO")).toEqual({ budget: 1, authority: 3, need: 2, timeline: 3 });
+  expect(body.model).toBe("claude-haiku-5-5"); expect(body.max_tokens).toBeGreaterThan(1000);
+  expect(await claudeScorer("k", reply([{ type: "text", text: '{"budget":4,"authority":3,"need":2,"timeline":3}' }]))("x", "")).toBeNull();
+  expect(await claudeScorer("k", reply([], "refusal"))("x", "")).toBeNull();
+});

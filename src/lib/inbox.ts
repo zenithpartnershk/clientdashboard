@@ -7,7 +7,7 @@ import { q } from "./db";
 
 export const DEFAULT_TAG = "meeting booked";
 /** What we learned about a tagged contact, kept between runs so each one is looked up once. */
-export type InboxCache = Record<string, { at: string; campaignId?: string; leadId?: string; /** Chat state when Claude last tried to score it. */ tried?: string }>;
+export type InboxCache = Record<string, { at: string; campaignId?: string; leadId?: string; /** Chat state when Claude last asked to score it. */ asked?: string }>;
 const norm = (s: string) => s.toLowerCase().replace(/\s+/g, " ").trim();
 
 // BANT lives on the lemlist contact, in four number fields (1 to 3). People edit them from the team page or in lemlist.
@@ -52,10 +52,10 @@ export async function meetingsFromInbox(api: ReturnType<typeof lemlist>, cfg: Co
     const getContact = () => (contact ??= api.contact(id).catch(() => ({ campaigns: [] as string[], fields: {} as Record<string, unknown> })));
     let hit = cache[id];
     if (!hit || hit.at !== t.at || !hit.campaignId) {
-      const tried = hit?.tried;
+      const asked = hit?.asked;
       const msgs = (await api.inboxMessages(id)).filter((m) => m.campaignId && m.createdAt).sort((a, b) => (a.createdAt! < b.createdAt! ? 1 : -1));
       const m = msgs.find((x) => /repl/i.test(x.type ?? "")) ?? msgs[0];
-      hit = { at: t.at, campaignId: m?.campaignId, leadId: m?.leadId, tried };
+      hit = { at: t.at, campaignId: m?.campaignId, leadId: m?.leadId, asked };
       // Some chats (LinkedIn or WhatsApp only) carry no campaign on their messages. Then use the contact's newest campaign that a client owns.
       if (!hit.campaignId) {
         const ids = (await getContact()).campaigns;
@@ -74,7 +74,7 @@ export async function meetingsFromInbox(api: ReturnType<typeof lemlist>, cfg: Co
     const c = await getContact();
     let bant = bantFromFields(c.fields);
     if (Object.keys(bant).length === 4) scored.had++;
-    else if (scorer && hit.tried !== t.at) {
+    else if (scorer && hit.asked !== t.at) {
       // Not scored yet: ask Claude once per state of the chat. Only parts with no valid score are written, so a number typed by a person stays.
       try {
         const raw = await api.inboxMessages(id), chat = transcript(raw);
@@ -86,7 +86,7 @@ export async function meetingsFromInbox(api: ReturnType<typeof lemlist>, cfg: Co
           await api.setContactFields(id, missing);
           bant = { ...ai, ...bant }; scored.ai++;
         } else scored.none++;
-        hit.tried = t.at;
+        hit.asked = t.at;
       } catch (e) { if (e !== 0) scored.failed++; }
     } else scored.none++;
     meetings.push({ client: camp.client, lead: t.name, status: "booked", contactId: id, ...(company ? { company } : {}), ...(when ? { date: when } : {}), ...bant });

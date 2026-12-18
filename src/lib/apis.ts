@@ -1,5 +1,6 @@
 // Thin fetchers for the two outside APIs. Shapes checked against live Lemlist responses
 // and the official ElevenLabs SDK types (Dec 2026).
+import Anthropic from "@anthropic-ai/sdk";
 type FetchFn = typeof fetch;
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
@@ -123,12 +124,14 @@ Timeline: 1 = unknown, no timing given. 2 = vague: "sometime", "next year". 3 = 
 
 Reply with JSON only, like {"budget":1,"authority":3,"need":2,"timeline":3}`;
 export function claudeScorer(apiKey: string, fetchFn: FetchFn = fetch, model = "claude-haiku-5-5"): BantScorer {
+  const client = new Anthropic({ apiKey, fetch: fetchFn });
   return async (chat, jobTitle) => {
-    const res = await fetchFn("https://api.anthropic.com/v1/messages", {
-      method: "POST", headers: { "x-api-key": apiKey, "anthropic-version": "2023-06-01", "content-type": "application/json" },
-      body: JSON.stringify({ model, max_tokens: 60, system: BANT_PROMPT, messages: [{ role: "user", content: `Job title: ${jobTitle || "unknown"}\n\nConversation, oldest first:\n${chat}` }] }) });
-    if (!res.ok) throw new Error(`api.anthropic.com -> HTTP ${res.status}`);
-    const text: string = (await res.json())?.content?.[0]?.text ?? "", j = JSON.parse(text.match(/\{[^}]*\}/)?.[0] ?? "null");
+    // Thinking is on by default on this model and shares max_tokens with the answer, so leave it room.
+    const res = await client.messages.create({
+      model, max_tokens: 4000, system: BANT_PROMPT, output_config: { effort: "low" },
+      messages: [{ role: "user", content: `Job title: ${jobTitle || "unknown"}\n\nConversation, oldest first:\n${chat}` }] });
+    if (res.stop_reason === "refusal") return null;
+    const text = res.content.flatMap((b) => (b.type === "text" ? [b.text] : [])).join(""), j = JSON.parse(text.match(/\{[^}]*\}/)?.[0] ?? "null");
     const ok = (v: unknown) => Number.isInteger(v) && (v as number) >= 1 && (v as number) <= 3;
     return j && ok(j.budget) && ok(j.authority) && ok(j.need) && ok(j.timeline) ? { budget: j.budget, authority: j.authority, need: j.need, timeline: j.timeline } : null;
   };
