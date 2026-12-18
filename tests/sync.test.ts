@@ -161,25 +161,40 @@ test("config is checked before use", () => {
   expect(() => parseConfig(JSON.stringify({ teamToken: TOK.acme, clients: [{ name: "A", prefixes: ["A"], token: TOK.acme }] }))).toThrow(/differ/);
 });
 
-test("meetings sheet: reads good rows, reports bad ones", async () => {
-  const { meetingsFromCsv, parseCsv } = await import("@/lib/sheet");
-  expect(parseCsv('a,b\r\n"x, ""y""\nz",2\n\n')).toEqual([["a", "b"], ['x, "y"\nz', "2"]]);
-  const csv = [
-    "Client,Lead,Company,Status,Date,Budget,Authority,Need,Timeline,Note",
-    'acme,Ann One,"One, Ltd",Booked,2026-12-01,3,Decision maker,2,1,"Said ""yes"""',
-    "ACME,Bob Two,,in process,,,,,,",
-    "Acme,Cat Three,,booked,5 Dec 2026,2,2,2,2,",
-    "Nobody,Dan Four,,booked,2026-12-01,,,,,",
-    "Acme,,,booked,,,,,,",
-    "Acme,Eve Five,,maybe,,,,,,",
-    "Acme,Fay Six,,booked,05/12/2026,9,,,,",
-  ].join("\n");
-  const { meetings, problems } = meetingsFromCsv(csv, cfg);
-  expect(meetings.map((m) => m.lead)).toEqual(["Ann One", "Bob Two", "Cat Three", "Fay Six"]);
-  expect(meetings[0]).toEqual({ client: "Acme", lead: "Ann One", company: "One, Ltd", status: "booked", date: "2026-12-01", note: 'Said "yes"', budget: 3, authority: 3, need: 2, timeline: 1 });
-  expect(meetings[1]).toEqual({ client: "Acme", lead: "Bob Two", status: "in_process" });
-  expect(meetings[2].date).toBe("2026-12-05");
-  expect(meetings[3]).toEqual({ client: "Acme", lead: "Fay Six", status: "booked" });
-  expect(problems).toHaveLength(5);
-  expect(meetingsFromCsv("lead,status\nx,booked", cfg).problems[0]).toContain('"client"');
+test("booked meetings come from the inbox tag", async () => {
+  const { meetingsFromInbox } = await import("@/lib/inbox");
+  const { lemlist } = await import("@/lib/apis");
+  const camp = (await q<{ id: string; client: string | null }>(`select ca.id, c.name client from campaigns ca left join clients c on c.id=ca.client_id`));
+  const acme = camp.find((c) => c.client === "Acme")!.id, globex = camp.find((c) => c.client === "Globex")!.id, none = camp.find((c) => !c.client)?.id;
+  const lead = (await q<{ lead_id: string; lead_company: string }>(`select lead_id, lead_company from activities where campaign_id=$1 and lead_company is not null limit 1`, [acme]))[0];
+  const conv = (id: string, labels: string[], at = "2026-12-01T18:30:00Z") => ({ contactId: id, labels, lastRepliedAt: at, contact: { fullName: "Person " + id } });
+  let lookups = 0;
+  const inbox = {
+    labels: [{ _id: "lbl_other", name: "Interested" }, { _id: "lbl_b", name: " Meeting  Booked" }],
+    users: {
+      u1: [conv("c1", ["lbl_b"]), conv("c2", ["lbl_other"]), conv("c3", ["lbl_b", "lbl_other"]), conv("c4", [])],
+      u2: [conv("c1", ["lbl_b"], "2026-12-02T01:00:00Z"), conv("c5", ["lbl_b"]), conv("c6", ["lbl_b"])],
+    },
+    msgs: {
+      // Replied to Acme last, though the newest message is a Globex send.
+      c1: [{ type: "emailsSent", createdAt: "2026-12-03T00:00:00Z", campaignId: globex }, { type: "emailsReplied", createdAt: "2026-12-02T00:00:00Z", campaignId: acme, leadId: lead.lead_id },
+        { type: "linkedinReplied", createdAt: "2026-11-01T00:00:00Z", campaignId: globex }],
+      c3: [{ type: "emailsSent", createdAt: "2026-12-01T00:00:00Z", campaignId: globex }],
+      c5: none ? [{ type: "emailsReplied", createdAt: "2026-12-01T00:00:00Z", campaignId: none }] : [],
+      c6: [],
+    },
+  };
+  const base = fakeApi([], [], [], inbox);
+  const api = lemlist("k", (async (u: string | URL) => { if (/\/api\/inbox\/c/.test(String(u))) lookups++; return base(u); }) as typeof fetch);
+  const r = await meetingsFromInbox(api, { ...cfg, timezone: "Asia/Singapore" });
+  expect(r.meetings).toEqual([
+    { client: "Acme", lead: "Person c1", status: "booked", company: lead.lead_company, date: "2026-12-02" },
+    { client: "Globex", lead: "Person c3", status: "booked", date: "2026-12-02" }, // 18:30 UTC is the next day in Singapore
+  ]);
+  expect(r.problems).toHaveLength(1);
+  expect(r.problems[0]).toMatch(/^2 tagged chats are not counted/);
+  expect(lookups).toBe(4);
+  await meetingsFromInbox(api, cfg, r.cache);
+  expect(lookups).toBe(4); // nothing changed, so no contact is looked up twice
+  expect((await meetingsFromInbox(api, { ...cfg, meetingTag: "won" })).problems[0]).toContain('"won"');
 });

@@ -22,6 +22,8 @@ export type LemlistActivity = {
   name?: string; campaignName?: string;
 };
 export type LemlistCampaign = { _id: string; name: string; status?: string; createdAt?: string };
+export type InboxConv = { contactId?: string; labels?: string[]; lastRepliedAt?: string; lastActivityAt?: string; contact?: { fullName?: string; email?: string } };
+export type InboxMsg = { type?: string; createdAt?: string; campaignId?: string; leadId?: string };
 
 export function lemlist(apiKey: string, fetchFn: FetchFn = fetch) {
   const headers = { Authorization: "Basic " + Buffer.from(":" + apiKey).toString("base64") };
@@ -45,6 +47,21 @@ export function lemlist(apiKey: string, fetchFn: FetchFn = fetch) {
       }
       return [...all.values()];
     },
+    /** Inbox tags (lemlist calls them labels). */
+    inboxLabels: (): Promise<{ _id: string; name: string }[]> => getJson(fetchFn, `${base}/inbox/labels`, headers),
+    teamUserIds: async (): Promise<string[]> => (await getJson(fetchFn, `${base}/team`, headers)).userIds ?? [],
+    /** Every conversation in one user's inbox. Each carries the ids of its tags in "labels". */
+    async inbox(userId: string): Promise<InboxConv[]> {
+      const out: InboxConv[] = [];
+      for (let page = 1; page <= 200; page++) {
+        const r = await getJson(fetchFn, `${base}/inbox?userId=${encodeURIComponent(userId)}&limit=100&page=${page}`, headers);
+        out.push(...(r.data ?? []));
+        if (!r.data?.length || page >= (r.pagination?.totalPages ?? 1)) break;
+      }
+      return out;
+    },
+    inboxMessages: async (contactId: string): Promise<InboxMsg[]> =>
+      (await getJson(fetchFn, `${base}/inbox/${encodeURIComponent(contactId)}?limit=50`, headers)).data ?? [],
   };
 }
 

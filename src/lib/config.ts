@@ -13,7 +13,11 @@ export type ClientCfg = {
   /** Show the "companies this week" list on the client's page. Default true. */
   showCompanies?: boolean;
 };
-export type Config = { timezone?: string; minCallMessages?: number; teamToken: string; clients: ClientCfg[]; meetings?: MeetingCfg[] };
+export type Config = {
+  timezone?: string; minCallMessages?: number; teamToken: string; clients: ClientCfg[]; meetings?: MeetingCfg[];
+  /** Name of the lemlist inbox tag that marks a booked meeting. Default "meeting booked". */
+  meetingTag?: string;
+};
 
 export function parseConfig(raw: string): Config {
   const c = JSON.parse(raw) as Config;

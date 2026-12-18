@@ -2,11 +2,20 @@
 export type FakeAct = { _id: string; type: string; createdAt: string; campaignId: string; campaignName: string; leadId: string; leadCompanyName?: string; isFirst: boolean; bot?: boolean };
 export type FakeConv = { conversation_id: string; agent_id: string; agent_name: string; start_time_unix_secs: number; call_duration_secs: number; message_count: number; status: string; call_successful: string };
 
-export function fakeApi(acts: FakeAct[], convs: FakeConv[], campaigns: { _id: string; name: string; status: string }[] = []) {
+export type FakeInbox = { labels: { _id: string; name: string }[]; users: Record<string, object[]>; msgs: Record<string, object[]> };
+
+export function fakeApi(acts: FakeAct[], convs: FakeConv[], campaigns: { _id: string; name: string; status: string }[] = [], inbox?: FakeInbox) {
   const sorted = [...acts].sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1));
   return (async (input: string | URL) => {
     const u = new URL(String(input)), sp = u.searchParams;
     const json = (d: unknown) => new Response(JSON.stringify(d), { status: 200 });
+    if (inbox && u.pathname === "/api/inbox/labels") return json(inbox.labels);
+    if (inbox && u.pathname === "/api/team") return json({ userIds: Object.keys(inbox.users) });
+    if (inbox && u.pathname === "/api/inbox") {
+      const all = inbox.users[sp.get("userId")!] ?? [], page = Number(sp.get("page") ?? 1), per = 2; // tiny pages, to exercise paging
+      return json({ data: all.slice((page - 1) * per, page * per), pagination: { totalPages: Math.ceil(all.length / per) } });
+    }
+    if (inbox && u.pathname.startsWith("/api/inbox/")) return json({ data: inbox.msgs[decodeURIComponent(u.pathname.slice(11))] ?? [] });
     if (u.pathname === "/api/campaigns") return json(sp.get("page") === "1" ? campaigns : []);
     if (u.pathname === "/api/activities") {
       let rows = sorted;

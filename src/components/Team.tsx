@@ -66,8 +66,8 @@ export default function Team({ t, load }: { t: TeamPayload; load: (token: string
               <tr key={i}><td><b>{m.lead}</b>{m.company ? <span className="muted"> {m.company}</span> : null}</td><td className="l">{m.client}</td>
                 <td className="l">{m.status === "booked" ? "Booked" : "In process"}</td><td className="l">{m.date ? day(m.date) : "–"}</td>
                 <td className="l"><Bant m={m} /></td><td className="wrap">{m.note ?? ""}</td></tr>))}</tbody></table></div>
-            : <div className="empty">No meetings yet. Add rows to the meetings sheet.</div>}
-          <p className="note">Only this team page shows who each meeting is with. Client pages show the company and scores, never the person or the note. To add or change a meeting, edit the meetings sheet. Changes show after the next refresh.</p>
+            : <div className="empty">No meetings yet. Tag a chat "meeting booked" in the lemlist inbox.</div>}
+          <p className="note">Only this team page shows who each meeting is with. Client pages show the company and scores, never the person or the note. To add a meeting, tag the chat "meeting booked" in the lemlist inbox. Remove the tag to take it off. Changes show after the next refresh.</p>
         </section>
 
         {t.unmappedAgents.length > 0 && <section><h2>ElevenLabs agents with no client</h2>

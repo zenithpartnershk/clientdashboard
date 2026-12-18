@@ -2,10 +2,11 @@
 import { createCipheriv, createDecipheriv, randomBytes, scryptSync } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
-import { loadConfig } from "../src/lib/config.ts";
+import { lemlist } from "../src/lib/apis.ts";
+import { loadConfig, type MeetingCfg } from "../src/lib/config.ts";
 import { applyClients, dumpStore, openDb } from "../src/lib/db.ts";
 import { buildPayloads } from "../src/lib/export.ts";
-import { meetingsFromCsv } from "../src/lib/sheet.ts";
+import { meetingsFromInbox } from "../src/lib/inbox.ts";
 import { getState, reparseCampaigns, runSync, setState } from "../src/lib/sync.ts";
 
 const STORE = process.env.STORE_FILE ?? ".store/store.bin";
@@ -44,24 +45,17 @@ const result = await runSync({
 });
 console.log(JSON.stringify(result));
 
-// Meetings sheet (optional). If it cannot be read, the last good copy is used and the team page says so.
-const sheetUrl = process.env.MEETINGS_SHEET_URL;
-if (sheetUrl) {
-  let csv = await getState("meetings_csv");
+// Booked meetings: lemlist inbox conversations that carry the "meeting booked" tag.
+// If the inbox cannot be read, the last good list is used and the team page says so.
+if (process.env.LEMLIST_API_KEY) {
+  let list: MeetingCfg[] = JSON.parse((await getState("inbox_meetings")) ?? "[]");
   try {
-    if (!/^https:\/\//.test(sheetUrl)) throw new Error("link must start with https://");
-    const res = await fetch(sheetUrl, { redirect: "follow" });
-    const text = await res.text();
-    if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    if (/^\s*<(!doctype|html)/i.test(text)) throw new Error("got a web page, not CSV. Use File > Share > Publish to web > CSV.");
-    csv = text; await setState("meetings_csv", text);
-  } catch (e) { result.errors.push(`Meetings sheet could not be read (${e instanceof Error ? e.message : e}). ${csv ? "Showing the last good copy." : "No meetings from the sheet yet."}`); }
-  if (csv) {
-    const { meetings, problems } = meetingsFromCsv(csv, cfg);
-    cfg.meetings = [...(cfg.meetings ?? []), ...meetings];
-    result.errors.push(...problems.slice(0, 20));
-    console.log(`Meetings sheet: ${meetings.length} rows used, ${problems.length} problems.`);
-  }
+    const r = await meetingsFromInbox(lemlist(process.env.LEMLIST_API_KEY), cfg, JSON.parse((await getState("inbox_cache")) ?? "{}"));
+    list = r.meetings; result.errors.push(...r.problems);
+    await setState("inbox_meetings", JSON.stringify(list)); await setState("inbox_cache", JSON.stringify(r.cache));
+    console.log(`Inbox tag: ${list.length} booked meetings, ${r.problems.length} notes.`);
+  } catch (e) { result.errors.push(`Booked meetings could not be read from the lemlist inbox (${e instanceof Error ? e.message : e}). Showing the last good list.`); }
+  cfg.meetings = [...(cfg.meetings ?? []), ...list];
 }
 
 mkdirSync(dirname(STORE), { recursive: true });

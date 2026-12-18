@@ -44,18 +44,17 @@ See `config/dashboard.example.json`. Paste the whole JSON into the `DASHBOARD_CO
   The company is left out when `showCompanies` is `false`. Only the team page shows the person and the note.
 - `minCallMessages`: a call counts only with more than this many messages. Default 3.
 
-### Meetings in a Google Sheet (optional)
+### Booked meetings come from the lemlist inbox
 
-Easier than editing the secret for every meeting.
+Tag a conversation `meeting booked` in the lemlist inbox. The next run counts it as one booked meeting.
+Remove the tag and it drops off.
 
-1. Make a sheet with these headers in row 1: `client, lead, company, status, date, budget, authority, need, timeline, note`
-   (see `config/meetings-template.csv`). `status` is `booked` or `in process`. `date` is `YYYY-MM-DD`. Scores are 1, 2 or 3.
-   `client` is the client's name or campaign prefix from the config.
-2. File → Share → Publish to web → pick that tab → "Comma-separated values (.csv)" → Publish. Copy the link.
-3. Save the link as the `MEETINGS_SHEET_URL` secret.
-
-Rows show up on the next run. A row with a mistake is skipped and listed on the team page. If the sheet cannot be reached,
-the last good copy is used. Anyone who has the published link can read the sheet, so treat it like the other secrets.
+- The client is the one whose campaign the person last replied to.
+- The date is the day of their last reply. The tag holds no meeting date.
+- The company comes from the lead's campaign data.
+- A tagged chat whose campaign belongs to no client is not counted. The team page says how many.
+- Use another tag name with `"meetingTag": "your tag"` in the config.
+- `meetings[]` in the config still works, for a meeting with BANT scores you want to add by hand.
 
 A config change shows up on the next run. Run the workflow by hand to see it sooner.
 

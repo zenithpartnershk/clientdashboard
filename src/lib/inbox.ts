@@ -1,0 +1,47 @@
+// Meetings come from the lemlist inbox: a conversation tagged "meeting booked" is one booked meeting.
+// The tag holds no client, so the client is the one whose campaign the person last replied to.
+import { lemlist } from "./apis";
+import type { Config, MeetingCfg } from "./config";
+import { ymd } from "./dates";
+import { q } from "./db";
+
+export const DEFAULT_TAG = "meeting booked";
+/** What we learned about a tagged contact, kept between runs so each one is looked up once. */
+export type InboxCache = Record<string, { at: string; campaignId?: string; leadId?: string }>;
+const norm = (s: string) => s.toLowerCase().replace(/\s+/g, " ").trim();
+
+export async function meetingsFromInbox(api: ReturnType<typeof lemlist>, cfg: Config, cache: InboxCache = {}) {
+  const want = norm(cfg.meetingTag ?? DEFAULT_TAG), problems: string[] = [];
+  const label = (await api.inboxLabels()).find((l) => norm(l.name ?? "") === want);
+  if (!label) return { meetings: [] as MeetingCfg[], problems: [`No lemlist inbox tag named "${cfg.meetingTag ?? DEFAULT_TAG}". No meetings shown.`], cache };
+
+  // The same conversation sits in several teammates' inboxes. Count each contact once.
+  const tagged = new Map<string, { name: string; at: string }>();
+  for (const u of await api.teamUserIds())
+    for (const c of await api.inbox(u)) {
+      if (!c.contactId || !c.labels?.includes(label._id)) continue;
+      const at = c.lastRepliedAt ?? c.lastActivityAt ?? "", old = tagged.get(c.contactId);
+      if (!old || at > old.at) tagged.set(c.contactId, { name: c.contact?.fullName || c.contact?.email || "Unnamed", at });
+    }
+
+  const next: InboxCache = {}, meetings: MeetingCfg[] = [], lost = new Map<string, number>();
+  for (const [id, t] of tagged) {
+    let hit = cache[id];
+    if (!hit || hit.at !== t.at) {
+      const msgs = (await api.inboxMessages(id)).filter((m) => m.campaignId && m.createdAt).sort((a, b) => (a.createdAt! < b.createdAt! ? 1 : -1));
+      const m = msgs.find((x) => /repl/i.test(x.type ?? "")) ?? msgs[0];
+      hit = { at: t.at, campaignId: m?.campaignId, leadId: m?.leadId };
+    }
+    next[id] = hit;
+    const camp = hit.campaignId ? (await q<{ name: string; client: string | null }>(
+      `select ca.name, c.name client from campaigns ca left join clients c on c.id = ca.client_id where ca.id = $1`, [hit.campaignId]))[0] : undefined;
+    if (!camp?.client) { const k = camp?.name ?? "no campaign found"; lost.set(k, (lost.get(k) ?? 0) + 1); continue; }
+    const company = hit.leadId ? (await q<{ lead_company: string }>(
+      `select lead_company from activities where lead_id = $1 and lead_company is not null and lead_company <> '' order by created_at desc limit 1`, [hit.leadId]))[0]?.lead_company : undefined;
+    const when = t.at && !Number.isNaN(Date.parse(t.at)) ? ymd(new Date(t.at), cfg.timezone ?? "UTC") : undefined;
+    meetings.push({ client: camp.client, lead: t.name, status: "booked", ...(company ? { company } : {}), ...(when ? { date: when } : {}) });
+  }
+  const n = [...lost.values()].reduce((a, b) => a + b, 0);
+  if (n) problems.push(`${n} tagged ${n === 1 ? "chat is" : "chats are"} not counted: no client owns the campaign (${[...lost].slice(0, 4).map(([k, v]) => `${k}: ${v}`).join("; ")}${lost.size > 4 ? "; …" : ""}).`);
+  return { meetings, problems, cache: next };
+}
