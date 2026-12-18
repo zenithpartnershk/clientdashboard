@@ -54,7 +54,7 @@ if (process.env.LEMLIST_API_KEY) {
       process.env.ANTHROPIC_API_KEY ? claudeScorer(process.env.ANTHROPIC_API_KEY) : undefined);
     list = r.meetings; result.errors.push(...r.problems);
     await setState("inbox_meetings", JSON.stringify(list)); await setState("inbox_cache", JSON.stringify(r.cache));
-    console.log(`Inbox tag: ${r.tagged} tagged chats, ${list.length} counted, ${r.tagged - list.length} not counted (${r.noCampaign} with no campaign found). BANT: ${r.scored.had} already scored, ${r.scored.ai} scored by Claude now, ${r.scored.none} not scored, ${r.scored.failed} failed.${process.env.ANTHROPIC_API_KEY ? "" : " No ANTHROPIC_API_KEY: auto scoring is off."}`);
+    console.log(`Inbox tag: ${r.tagged} tagged chats, ${list.length} counted, ${r.tagged - list.length} not counted (${r.noCampaign} with no campaign found). BANT: ${r.scored.had} already scored, ${r.scored.ai} scored by Claude now, ${r.scored.none} not scored, ${r.scored.failed} failed.${r.scored.noText ? ` ${r.scored.noText} chats had no readable text (message fields: ${r.msgKeys.join(", ")}).` : ""}${process.env.ANTHROPIC_API_KEY ? "" : " No ANTHROPIC_API_KEY: auto scoring is off."}`);
   } catch (e) { result.errors.push(`Booked meetings could not be read from the lemlist inbox (${e instanceof Error ? e.message : e}). Showing the last good list.`); }
   cfg.meetings = [...(cfg.meetings ?? []), ...list];
 }

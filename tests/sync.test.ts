@@ -202,14 +202,14 @@ test("booked meetings come from the inbox tag", async () => {
     { client: "Globex", lead: "Person c3", status: "booked", contactId: "c3", date: "2026-12-02", budget: 2, authority: 3, need: 2, timeline: 2 }, // Claude filled the three empty parts, the typed 2 stays; 18:30 UTC is the next day in Singapore
     { client: "Globex", lead: "Person c7", status: "booked", contactId: "c7", date: "2026-12-02" }, // no campaign on the messages: taken from the contact
   ]);
-  expect(r.scored).toEqual({ had: 1, ai: 1, none: 1, failed: 0 });
+  expect(r.scored).toEqual({ had: 1, ai: 1, none: 1, failed: 0, noText: 1 });
   expect(asked).toEqual(["Founder|US: Hi, how does Friday sound?\nPROSPECT: Re: hello: Yes. We have budget approved."]);
   expect((inbox.contacts.c3 as { fields: object }).fields).toMatchObject({ bantBudget: 2, bantAuthority: 3, bantNeed: 2, bantTimeline: 2 }); // written back to lemlist
   expect(r.problems).toHaveLength(1);
   expect(r.problems[0]).toMatch(/^2 tagged chats are not counted/);
   expect(lookups).toBe(7); // five chats looked up, two read again for scoring
   await meetingsFromInbox(api, cfg, r.cache, scorer);
-  expect(lookups).toBe(8); expect(asked).toHaveLength(1); // nothing is scored twice // only the one still without a campaign is looked up again
+  expect(lookups).toBe(9); expect(asked).toHaveLength(1); // nothing is scored twice; the chat with no text is read again // only the one still without a campaign is looked up again
   expect((await meetingsFromInbox(api, { ...cfg, meetingTag: "won" })).problems[0]).toContain('"won"');
 });
 

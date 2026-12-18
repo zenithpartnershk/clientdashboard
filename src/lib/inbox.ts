@@ -7,7 +7,7 @@ import { q } from "./db";
 
 export const DEFAULT_TAG = "meeting booked";
 /** What we learned about a tagged contact, kept between runs so each one is looked up once. */
-export type InboxCache = Record<string, { at: string; campaignId?: string; leadId?: string; /** Chat state when Claude last tried to score it. */ triedAt?: string }>;
+export type InboxCache = Record<string, { at: string; campaignId?: string; leadId?: string; /** Chat state when Claude last tried to score it. */ tried?: string }>;
 const norm = (s: string) => s.toLowerCase().replace(/\s+/g, " ").trim();
 
 // BANT lives on the lemlist contact, in four number fields (1 to 3). People edit them from the team page or in lemlist.
@@ -34,7 +34,7 @@ export function transcript(msgs: InboxMsg[], max = 6000) {
 export async function meetingsFromInbox(api: ReturnType<typeof lemlist>, cfg: Config, cache: InboxCache = {}, scorer?: BantScorer) {
   const want = norm(cfg.meetingTag ?? DEFAULT_TAG), problems: string[] = [];
   const label = (await api.inboxLabels()).find((l) => norm(l.name ?? "") === want);
-  if (!label) return { meetings: [] as MeetingCfg[], problems: [`No lemlist inbox tag named "${cfg.meetingTag ?? DEFAULT_TAG}". No meetings shown.`], cache, tagged: 0, noCampaign: 0, scored: { had: 0, ai: 0, none: 0, failed: 0 } };
+  if (!label) return { meetings: [] as MeetingCfg[], problems: [`No lemlist inbox tag named "${cfg.meetingTag ?? DEFAULT_TAG}". No meetings shown.`], cache, tagged: 0, noCampaign: 0, scored: { had: 0, ai: 0, none: 0, failed: 0, noText: 0 }, msgKeys: [] as string[] };
 
   // The same conversation sits in several teammates' inboxes. Count each contact once.
   const tagged = new Map<string, { name: string; at: string }>();
@@ -46,16 +46,16 @@ export async function meetingsFromInbox(api: ReturnType<typeof lemlist>, cfg: Co
     }
 
   const next: InboxCache = {}, meetings: MeetingCfg[] = [], lost = new Map<string, number>();
-  const scored = { had: 0, ai: 0, none: 0, failed: 0 };
+  const scored = { had: 0, ai: 0, none: 0, failed: 0, noText: 0 }, keys = new Set<string>();
   for (const [id, t] of tagged) {
     let contact: ReturnType<typeof api.contact> | undefined;
     const getContact = () => (contact ??= api.contact(id).catch(() => ({ campaigns: [] as string[], fields: {} as Record<string, unknown> })));
     let hit = cache[id];
     if (!hit || hit.at !== t.at || !hit.campaignId) {
-      const triedAt = hit?.triedAt;
+      const tried = hit?.tried;
       const msgs = (await api.inboxMessages(id)).filter((m) => m.campaignId && m.createdAt).sort((a, b) => (a.createdAt! < b.createdAt! ? 1 : -1));
       const m = msgs.find((x) => /repl/i.test(x.type ?? "")) ?? msgs[0];
-      hit = { at: t.at, campaignId: m?.campaignId, leadId: m?.leadId, triedAt };
+      hit = { at: t.at, campaignId: m?.campaignId, leadId: m?.leadId, tried };
       // Some chats (LinkedIn or WhatsApp only) carry no campaign on their messages. Then use the contact's newest campaign that a client owns.
       if (!hit.campaignId) {
         const ids = (await getContact()).campaigns;
@@ -74,24 +74,26 @@ export async function meetingsFromInbox(api: ReturnType<typeof lemlist>, cfg: Co
     const c = await getContact();
     let bant = bantFromFields(c.fields);
     if (Object.keys(bant).length === 4) scored.had++;
-    else if (scorer && hit.triedAt !== t.at) {
+    else if (scorer && hit.tried !== t.at) {
       // Not scored yet: ask Claude once per state of the chat. Only parts with no valid score are written, so a number typed by a person stays.
       try {
-        const chat = transcript(await api.inboxMessages(id));
-        const ai = chat ? await scorer(chat, String(c.fields.jobTitle ?? "")) : null;
+        const raw = await api.inboxMessages(id), chat = transcript(raw);
+        // No readable text: say which field names the messages carry (names only), and try again next run.
+        if (!chat) { scored.noText++; for (const m of raw) for (const k of Object.keys(m)) keys.add(k); scored.none++; next[id] = hit; throw 0; }
+        const ai = await scorer(chat, String(c.fields.jobTitle ?? ""));
         if (ai) {
           const missing = Object.fromEntries(PARTS.filter((k) => !bant[k]).map((k) => [BANT_FIELDS[k], ai[k]]));
           await api.setContactFields(id, missing);
           bant = { ...ai, ...bant }; scored.ai++;
         } else scored.none++;
-        hit.triedAt = t.at;
-      } catch { scored.failed++; }
+        hit.tried = t.at;
+      } catch (e) { if (e !== 0) scored.failed++; }
     } else scored.none++;
     meetings.push({ client: camp.client, lead: t.name, status: "booked", contactId: id, ...(company ? { company } : {}), ...(when ? { date: when } : {}), ...bant });
   }
   const n = [...lost.values()].reduce((a, b) => a + b, 0);
   if (n) problems.push(`${n} tagged ${n === 1 ? "chat is" : "chats are"} not counted: no client owns the campaign (${[...lost].slice(0, 4).map(([k, v]) => `${k}: ${v}`).join("; ")}${lost.size > 4 ? "; …" : ""}).`);
-  return { meetings, problems, cache: next, tagged: tagged.size, noCampaign: lost.get("no campaign found") ?? 0, scored };
+  return { meetings, problems, cache: next, tagged: tagged.size, noCampaign: lost.get("no campaign found") ?? 0, scored, msgKeys: [...keys].sort() };
 }
 
 /** Score edits sent from the team page. Anything not exactly the expected shape is dropped. */

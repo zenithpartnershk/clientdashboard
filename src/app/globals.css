@@ -152,9 +152,15 @@ td a + button { margin-left: var(--s2); }
   .meetings td::before { content: attr(data-label); color: var(--muted); font-size: 0.8125rem; text-align: left; flex: none; }
   .meetings td:first-child { font-weight: 700; }
 }
-.scoreform { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s2); min-width: 280px; max-width: 420px; }
-.scoreform label { display: grid; gap: 2px; font-size: 0.75rem; color: var(--muted); }
-.scoreform select, .scoreform input { width: 100%; min-width: 0; }
-.scoreform .wide, .scoreform .row, .scoreform > span { grid-column: 1 / -1; }
-.scoreform .row { display: flex; gap: var(--s2); }
-td .bant + button, td .muted + button { margin-left: var(--s2); }
+.scoreform { white-space: normal; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--s2) var(--s3, 16px); max-width: 760px; padding: var(--s2) 0; }
+.scoreform label { display: grid; gap: 4px; font-size: 0.8125rem; color: var(--muted); }
+.scoreform select, .scoreform input { width: 100%; min-width: 0; color: var(--text); }
+.scoreform .wide, .scoreform .row { grid-column: 1 / -1; }
+.scoreform .row { display: flex; flex-wrap: wrap; gap: var(--s2); align-items: center; }
+.scoreform [role=alert] { color: var(--text); font-weight: 700; }
+button:disabled { opacity: .5; cursor: default; }
+tr.editing > td { border-bottom: 0; }
+tr.editrow > td { background: var(--surface); position: sticky; left: 0; }
+.linkish.edit { display: inline-block; min-height: 28px; margin-left: var(--s2); }
+@media (max-width: 640px) { .scoreform { grid-template-columns: repeat(2, minmax(0, 1fr)); max-width: calc(100vw - 48px); } }
+@media (pointer: coarse) { .linkish.edit { min-height: 44px; } }
