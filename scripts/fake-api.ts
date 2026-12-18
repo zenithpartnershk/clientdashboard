@@ -2,7 +2,7 @@
 export type FakeAct = { _id: string; type: string; createdAt: string; campaignId: string; campaignName: string; leadId: string; leadCompanyName?: string; isFirst: boolean; bot?: boolean };
 export type FakeConv = { conversation_id: string; agent_id: string; agent_name: string; start_time_unix_secs: number; call_duration_secs: number; message_count: number; status: string; call_successful: string };
 
-export type FakeInbox = { labels: { _id: string; name: string }[]; users: Record<string, object[]>; msgs: Record<string, object[]> };
+export type FakeInbox = { labels: { _id: string; name: string }[]; users: Record<string, object[]>; msgs: Record<string, object[]>; contacts?: Record<string, object> };
 
 export function fakeApi(acts: FakeAct[], convs: FakeConv[], campaigns: { _id: string; name: string; status: string }[] = [], inbox?: FakeInbox) {
   const sorted = [...acts].sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1));
@@ -16,6 +16,7 @@ export function fakeApi(acts: FakeAct[], convs: FakeConv[], campaigns: { _id: st
       return json({ data: all.slice((page - 1) * per, page * per), pagination: { totalPages: Math.ceil(all.length / per) } });
     }
     if (inbox && u.pathname.startsWith("/api/inbox/")) return json({ data: inbox.msgs[decodeURIComponent(u.pathname.slice(11))] ?? [] });
+    if (inbox && u.pathname.startsWith("/api/contacts/")) return json(inbox.contacts?.[u.pathname.slice(14)] ?? {});
     if (u.pathname === "/api/campaigns") return json(sp.get("page") === "1" ? campaigns : []);
     if (u.pathname === "/api/activities") {
       let rows = sorted;

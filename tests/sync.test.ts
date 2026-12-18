@@ -173,7 +173,7 @@ test("booked meetings come from the inbox tag", async () => {
     labels: [{ _id: "lbl_other", name: "Interested" }, { _id: "lbl_b", name: " Meeting  Booked" }],
     users: {
       u1: [conv("c1", ["lbl_b"]), conv("c2", ["lbl_other"]), conv("c3", ["lbl_b", "lbl_other"]), conv("c4", [])],
-      u2: [conv("c1", ["lbl_b"], "2026-12-02T01:00:00Z"), conv("c5", ["lbl_b"]), conv("c6", ["lbl_b"])],
+      u2: [conv("c1", ["lbl_b"], "2026-12-02T01:00:00Z"), conv("c5", ["lbl_b"]), conv("c6", ["lbl_b"]), conv("c7", ["lbl_b"])],
     },
     msgs: {
       // Replied to Acme last, though the newest message is a Globex send.
@@ -182,7 +182,9 @@ test("booked meetings come from the inbox tag", async () => {
       c3: [{ type: "emailsSent", createdAt: "2026-12-01T00:00:00Z", campaignId: globex }],
       c5: none ? [{ type: "emailsReplied", createdAt: "2026-12-01T00:00:00Z", campaignId: none }] : [],
       c6: [],
+      c7: [{ type: "linkedinReplied", createdAt: "2026-12-01T00:00:00Z" }],
     },
+    contacts: { c7: { campaigns: [{ campaignId: "cam_unknown" }, { campaignId: globex }] } },
   };
   const base = fakeApi([], [], [], inbox);
   const api = lemlist("k", (async (u: string | URL) => { if (/\/api\/inbox\/c/.test(String(u))) lookups++; return base(u); }) as typeof fetch);
@@ -190,11 +192,12 @@ test("booked meetings come from the inbox tag", async () => {
   expect(r.meetings).toEqual([
     { client: "Acme", lead: "Person c1", status: "booked", company: lead.lead_company, date: "2026-12-02" },
     { client: "Globex", lead: "Person c3", status: "booked", date: "2026-12-02" }, // 18:30 UTC is the next day in Singapore
+    { client: "Globex", lead: "Person c7", status: "booked", date: "2026-12-02" }, // no campaign on the messages: taken from the contact
   ]);
   expect(r.problems).toHaveLength(1);
   expect(r.problems[0]).toMatch(/^2 tagged chats are not counted/);
-  expect(lookups).toBe(4);
+  expect(lookups).toBe(5);
   await meetingsFromInbox(api, cfg, r.cache);
-  expect(lookups).toBe(4); // nothing changed, so no contact is looked up twice
+  expect(lookups).toBe(6); // only the one still without a campaign is looked up again
   expect((await meetingsFromInbox(api, { ...cfg, meetingTag: "won" })).problems[0]).toContain('"won"');
 });

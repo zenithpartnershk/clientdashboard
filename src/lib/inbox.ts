@@ -27,10 +27,16 @@ export async function meetingsFromInbox(api: ReturnType<typeof lemlist>, cfg: Co
   const next: InboxCache = {}, meetings: MeetingCfg[] = [], lost = new Map<string, number>();
   for (const [id, t] of tagged) {
     let hit = cache[id];
-    if (!hit || hit.at !== t.at) {
+    if (!hit || hit.at !== t.at || !hit.campaignId) {
       const msgs = (await api.inboxMessages(id)).filter((m) => m.campaignId && m.createdAt).sort((a, b) => (a.createdAt! < b.createdAt! ? 1 : -1));
       const m = msgs.find((x) => /repl/i.test(x.type ?? "")) ?? msgs[0];
       hit = { at: t.at, campaignId: m?.campaignId, leadId: m?.leadId };
+      // Some chats (LinkedIn or WhatsApp only) carry no campaign on their messages. Then use the contact's newest campaign that a client owns.
+      if (!hit.campaignId) {
+        const ids = await api.contactCampaigns(id).catch(() => [] as string[]);
+        hit.campaignId = (await q<{ id: string }>(
+          `select id from campaigns where id in (select json_array_elements_text($1::json)) order by (client_id is null), created_at desc nulls last limit 1`, [JSON.stringify(ids)]))[0]?.id;
+      }
     }
     next[id] = hit;
     const camp = hit.campaignId ? (await q<{ name: string; client: string | null }>(

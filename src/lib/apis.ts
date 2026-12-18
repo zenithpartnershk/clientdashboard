@@ -60,6 +60,13 @@ export function lemlist(apiKey: string, fetchFn: FetchFn = fetch) {
       }
       return out;
     },
+    /** Ids of the campaigns a contact sits in. */
+    async contactCampaigns(contactId: string): Promise<string[]> {
+      const c = await getJson(fetchFn, `${base}/contacts/${encodeURIComponent(contactId)}`, headers);
+      return (Array.isArray(c?.campaigns) ? c.campaigns : []).map((x: unknown) =>
+        typeof x === "string" ? x : (x as { campaignId?: string; _id?: string; id?: string })?.campaignId ?? (x as { _id?: string })?._id ?? (x as { id?: string })?.id)
+        .filter((x: unknown): x is string => typeof x === "string" && x.startsWith("cam_"));
+    },
     inboxMessages: async (contactId: string): Promise<InboxMsg[]> =>
       (await getJson(fetchFn, `${base}/inbox/${encodeURIComponent(contactId)}?limit=50`, headers)).data ?? [],
   };
