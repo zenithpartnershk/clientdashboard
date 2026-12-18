@@ -2,7 +2,7 @@
 import { createCipheriv, createDecipheriv, randomBytes, scryptSync } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
-import { lemlist } from "../src/lib/apis.ts";
+import { claudeScorer, lemlist } from "../src/lib/apis.ts";
 import { loadConfig, type MeetingCfg } from "../src/lib/config.ts";
 import { applyClients, dumpStore, openDb } from "../src/lib/db.ts";
 import { buildPayloads } from "../src/lib/export.ts";
@@ -50,10 +50,11 @@ console.log(JSON.stringify(result));
 if (process.env.LEMLIST_API_KEY) {
   let list: MeetingCfg[] = JSON.parse((await getState("inbox_meetings")) ?? "[]");
   try {
-    const r = await meetingsFromInbox(lemlist(process.env.LEMLIST_API_KEY), cfg, JSON.parse((await getState("inbox_cache")) ?? "{}"));
+    const r = await meetingsFromInbox(lemlist(process.env.LEMLIST_API_KEY), cfg, JSON.parse((await getState("inbox_cache")) ?? "{}"),
+      process.env.ANTHROPIC_API_KEY ? claudeScorer(process.env.ANTHROPIC_API_KEY) : undefined);
     list = r.meetings; result.errors.push(...r.problems);
     await setState("inbox_meetings", JSON.stringify(list)); await setState("inbox_cache", JSON.stringify(r.cache));
-    console.log(`Inbox tag: ${r.tagged} tagged chats, ${list.length} counted, ${r.tagged - list.length} not counted (${r.noCampaign} with no campaign found). BANT: ${r.scored.hand} scored by hand, ${r.scored.auto} by lemlist AI, ${r.scored.none} not scored.`);
+    console.log(`Inbox tag: ${r.tagged} tagged chats, ${list.length} counted, ${r.tagged - list.length} not counted (${r.noCampaign} with no campaign found). BANT: ${r.scored.had} already scored, ${r.scored.ai} scored by Claude now, ${r.scored.none} not scored, ${r.scored.failed} failed.${process.env.ANTHROPIC_API_KEY ? "" : " No ANTHROPIC_API_KEY: auto scoring is off."}`);
   } catch (e) { result.errors.push(`Booked meetings could not be read from the lemlist inbox (${e instanceof Error ? e.message : e}). Showing the last good list.`); }
   cfg.meetings = [...(cfg.meetings ?? []), ...list];
 }

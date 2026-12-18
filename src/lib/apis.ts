@@ -23,7 +23,7 @@ export type LemlistActivity = {
 };
 export type LemlistCampaign = { _id: string; name: string; status?: string; createdAt?: string };
 export type InboxConv = { contactId?: string; labels?: string[]; lastRepliedAt?: string; lastActivityAt?: string; contact?: { fullName?: string; email?: string } };
-export type InboxMsg = { type?: string; createdAt?: string; campaignId?: string; leadId?: string };
+export type InboxMsg = { type?: string; createdAt?: string; campaignId?: string; leadId?: string; subject?: string; message?: string; body?: string; text?: string };
 
 export function lemlist(apiKey: string, fetchFn: FetchFn = fetch) {
   const headers = { Authorization: "Basic " + Buffer.from(":" + apiKey).toString("base64") };
@@ -68,6 +68,12 @@ export function lemlist(apiKey: string, fetchFn: FetchFn = fetch) {
         .filter((x: unknown): x is string => typeof x === "string" && x.startsWith("cam_"));
       return { campaigns, fields: c?.fields && typeof c.fields === "object" ? c.fields : {} };
     },
+    /** Write field values onto a contact. "fillEmptyOnly" never replaces a value that is already there. */
+    async setContactFields(contactId: string, fields: Record<string, number | string>, strategy: "fillEmptyOnly" | "overwriteIgnoreEmpty" = "overwriteIgnoreEmpty") {
+      const res = await fetchFn(`${base}/contacts?updateStrategy=${strategy}`, {
+        method: "POST", headers: { ...headers, "Content-Type": "application/json" }, body: JSON.stringify({ contactId, ...fields }) });
+      if (!res.ok) throw new Error(`api.lemlist.com /api/contacts -> HTTP ${res.status}`);
+    },
     inboxMessages: async (contactId: string): Promise<InboxMsg[]> =>
       (await getJson(fetchFn, `${base}/inbox/${encodeURIComponent(contactId)}?limit=50`, headers)).data ?? [],
   };
@@ -101,5 +107,29 @@ export function elevenlabs(apiKey: string, fetchFn: FetchFn = fetch) {
       } while (cursor);
       return out;
     },
+  };
+}
+
+/** Asks Claude to score one conversation. Returns a function, so tests can pass their own. */
+export type BantScorer = (chat: string, jobTitle: string) => Promise<{ budget: number; authority: number; need: number; timeline: number } | null>;
+export const BANT_PROMPT = `You score BANT for a sales conversation where the prospect agreed to a meeting.
+Use only what the PROSPECT wrote, plus their job title for Authority. Lines from US are our own outreach: do not score from them.
+
+Score each part 1, 2 or 3.
+Budget: 1 = unknown, nothing said about money. 2 = possible, they ask about price or hint at spend. 3 = confirmed, they state a budget or approved spend.
+Authority: 1 = user, no say in buying. 2 = influencer, manager or advisor to the buyer. 3 = decision maker: founder, owner, C-level, director or head of the buying team.
+Need: 1 = unknown, no pain stated. 2 = vague pain or general interest. 3 = explicit pain: they name a clear problem or goal.
+Timeline: 1 = unknown, no timing given. 2 = vague: "sometime", "next year". 3 = explicit: a date, a set meeting time or a set start.
+
+Reply with JSON only, like {"budget":1,"authority":3,"need":2,"timeline":3}`;
+export function claudeScorer(apiKey: string, fetchFn: FetchFn = fetch, model = "claude-haiku-5-5"): BantScorer {
+  return async (chat, jobTitle) => {
+    const res = await fetchFn("https://api.anthropic.com/v1/messages", {
+      method: "POST", headers: { "x-api-key": apiKey, "anthropic-version": "2023-06-01", "content-type": "application/json" },
+      body: JSON.stringify({ model, max_tokens: 60, system: BANT_PROMPT, messages: [{ role: "user", content: `Job title: ${jobTitle || "unknown"}\n\nConversation, oldest first:\n${chat}` }] }) });
+    if (!res.ok) throw new Error(`api.anthropic.com -> HTTP ${res.status}`);
+    const text: string = (await res.json())?.content?.[0]?.text ?? "", j = JSON.parse(text.match(/\{[^}]*\}/)?.[0] ?? "null");
+    const ok = (v: unknown) => Number.isInteger(v) && (v as number) >= 1 && (v as number) <= 3;
+    return j && ok(j.budget) && ok(j.authority) && ok(j.need) && ok(j.timeline) ? { budget: j.budget, authority: j.authority, need: j.need, timeline: j.timeline } : null;
   };
 }

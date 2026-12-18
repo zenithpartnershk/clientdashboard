@@ -185,25 +185,37 @@ test("booked meetings come from the inbox tag", async () => {
       c7: [{ type: "linkedinReplied", createdAt: "2026-12-01T00:00:00Z" }],
     },
     contacts: {
-      // c1: lemlist AI guessed all four, then someone typed a new Need by hand. The hand score wins.
-      c1: { fields: { bANTAuto: "B=1 A=3 N=2 T=1", bantNeed: 3, bantTimeline: "" } },
-      c3: { fields: { bantBudget: "2", bantAuthority: 9 } }, // half scored and one out of range: kept as far as it goes
-      c7: { campaigns: [{ campaignId: "cam_unknown" }, { campaignId: globex }], fields: { bANTAuto: " b: 2, a: 2, n: 3, t: 3 " } },
-    },
+      c1: { fields: { bantBudget: 1, bantAuthority: "3", bantNeed: 3, bantTimeline: 1 } } as object, // scored already: Claude is not asked
+      c3: { fields: { bantBudget: 2, bantAuthority: 9, jobTitle: "Founder" } } as object, // half scored, one out of range
+      c7: { campaigns: [{ campaignId: "cam_unknown" }, { campaignId: globex }] } as object, // chat has no text: nothing to score
+    } as Record<string, object>,
   };
+  (inbox.msgs.c3[0] as Record<string, string>).message = "<p>Hi, how does&nbsp;Friday sound?</p>";
+  (inbox.msgs.c3 as object[]).push({ type: "emailsReplied", createdAt: "2026-12-01T10:00:00Z", campaignId: globex, subject: "Re: hello", message: "<div>Yes. We have budget<br>approved.</div>" });
+  const asked: string[] = [];
+  const scorer = async (chat: string, title: string) => { asked.push(`${title}|${chat}`); return { budget: 3, authority: 3, need: 2, timeline: 2 }; };
   const base = fakeApi([], [], [], inbox);
-  const api = lemlist("k", (async (u: string | URL) => { if (/\/api\/inbox\/c/.test(String(u))) lookups++; return base(u); }) as typeof fetch);
-  const r = await meetingsFromInbox(api, { ...cfg, timezone: "Asia/Singapore" });
+  const api = lemlist("k", (async (u: string | URL, init?: RequestInit) => { if (/\/api\/inbox\/c/.test(String(u))) lookups++; return base(u, init); }) as typeof fetch);
+  const r = await meetingsFromInbox(api, { ...cfg, timezone: "Asia/Singapore" }, {}, scorer);
   expect(r.meetings).toEqual([
-    { client: "Acme", lead: "Person c1", status: "booked", company: lead.lead_company, date: "2026-12-02", budget: 1, authority: 3, need: 3, timeline: 1 },
-    { client: "Globex", lead: "Person c3", status: "booked", date: "2026-12-02", budget: 2 }, // 18:30 UTC is the next day in Singapore
-    { client: "Globex", lead: "Person c7", status: "booked", date: "2026-12-02", budget: 2, authority: 2, need: 3, timeline: 3 }, // no campaign on the messages: taken from the contact
+    { client: "Acme", lead: "Person c1", status: "booked", company: lead.lead_company, contactId: "c1", date: "2026-12-02", budget: 1, authority: 3, need: 3, timeline: 1 },
+    { client: "Globex", lead: "Person c3", status: "booked", contactId: "c3", date: "2026-12-02", budget: 2, authority: 3, need: 2, timeline: 2 }, // Claude filled the three empty parts, the typed 2 stays; 18:30 UTC is the next day in Singapore
+    { client: "Globex", lead: "Person c7", status: "booked", contactId: "c7", date: "2026-12-02" }, // no campaign on the messages: taken from the contact
   ]);
-  expect(r.scored).toEqual({ hand: 1, auto: 1, none: 1 });
+  expect(r.scored).toEqual({ had: 1, ai: 1, none: 1, failed: 0 });
+  expect(asked).toEqual(["Founder|US: Hi, how does Friday sound?\nPROSPECT: Re: hello: Yes. We have budget approved."]);
+  expect((inbox.contacts.c3 as { fields: object }).fields).toMatchObject({ bantBudget: 2, bantAuthority: 3, bantNeed: 2, bantTimeline: 2 }); // written back to lemlist
   expect(r.problems).toHaveLength(1);
   expect(r.problems[0]).toMatch(/^2 tagged chats are not counted/);
-  expect(lookups).toBe(5);
-  await meetingsFromInbox(api, cfg, r.cache);
-  expect(lookups).toBe(6); // only the one still without a campaign is looked up again
+  expect(lookups).toBe(7); // five chats looked up, two read again for scoring
+  await meetingsFromInbox(api, cfg, r.cache, scorer);
+  expect(lookups).toBe(8); expect(asked).toHaveLength(1); // nothing is scored twice // only the one still without a campaign is looked up again
   expect((await meetingsFromInbox(api, { ...cfg, meetingTag: "won" })).problems[0]).toContain('"won"');
+});
+
+test("score edits from the team page are checked before they reach lemlist", async () => {
+  const { parseEdits } = await import("@/lib/inbox");
+  expect(parseEdits('[{"c":"ctc_abc123","b":1,"a":3,"n":2,"t":2},{"c":"ctc_abc124","b":0,"a":3,"n":2,"t":2},{"c":"x; rm -rf","b":1,"a":1,"n":1,"t":1},{"c":"ctc_abc125","b":"2","a":1,"n":1,"t":1}]'))
+    .toEqual([{ contactId: "ctc_abc123", fields: { bantBudget: 1, bantAuthority: 3, bantNeed: 2, bantTimeline: 2 } }]);
+  expect(parseEdits("not json")).toEqual([]); expect(parseEdits('{"c":1}')).toEqual([]);
 });

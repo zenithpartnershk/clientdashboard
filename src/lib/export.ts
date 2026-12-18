@@ -85,6 +85,6 @@ function meetingRows(cfg: Config, client: string | null, withNames: boolean, wit
     status: m.status === "booked" ? "booked" : "in_process", date: m.date && /^\d{4}-\d{2}-\d{2}$/.test(m.date) ? m.date : null,
     budget: s(m.budget), authority: s(m.authority), need: s(m.need), timeline: s(m.timeline),
     ...(withCompany ? { company: m.company ?? null } : {}),
-    ...(withNames ? { lead: m.lead, note: m.note ?? null, client: m.client } : {}),
+    ...(withNames ? { lead: m.lead, note: m.note ?? null, client: m.client, contactId: m.contactId ?? null } : {}),
   }));
 }

@@ -6,8 +6,15 @@ export type FakeInbox = { labels: { _id: string; name: string }[]; users: Record
 
 export function fakeApi(acts: FakeAct[], convs: FakeConv[], campaigns: { _id: string; name: string; status: string }[] = [], inbox?: FakeInbox) {
   const sorted = [...acts].sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1));
-  return (async (input: string | URL) => {
+  return (async (input: string | URL, init?: RequestInit) => {
     const u = new URL(String(input)), sp = u.searchParams;
+    if (inbox && init?.method === "POST" && u.pathname === "/api/contacts") {
+      // Mimics lemlist: under fillEmptyOnly a stored value is kept.
+      const { contactId, ...f } = JSON.parse(String(init.body)), c = ((inbox.contacts ??= {})[contactId] ??= {}) as { fields?: Record<string, unknown> };
+      c.fields ??= {};
+      for (const [k, v] of Object.entries(f)) if (sp.get("updateStrategy") !== "fillEmptyOnly" || c.fields[k] == null || c.fields[k] === "") c.fields[k] = v;
+      return new Response("{}", { status: 200 });
+    }
     const json = (d: unknown) => new Response(JSON.stringify(d), { status: 200 });
     if (inbox && u.pathname === "/api/inbox/labels") return json(inbox.labels);
     if (inbox && u.pathname === "/api/team") return json({ userIds: Object.keys(inbox.users) });

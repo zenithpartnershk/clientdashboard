@@ -5,6 +5,7 @@ import { existsSync, readFileSync } from "node:fs";
 export type MeetingCfg = {
   client: string; lead: string; company?: string; status: "booked" | "in_process"; date?: string; note?: string;
   budget?: number; authority?: number; need?: number; timeline?: number;
+  /** lemlist contact id, set for meetings that come from the inbox tag. Team page only: it lets the score be edited. */ contactId?: string;
 };
 export type ClientCfg = {
   name: string; prefixes: string[]; token: string;
@@ -16,7 +17,7 @@ export type ClientCfg = {
 export type Config = {
   timezone?: string; minCallMessages?: number; teamToken: string; clients: ClientCfg[]; meetings?: MeetingCfg[];
   /** Name of the lemlist inbox tag that marks a booked meeting. Default "meeting booked". */
-  meetingTag?: string; bantAutoField?: string;
+  meetingTag?: string;
 };
 
 export function parseConfig(raw: string): Config {

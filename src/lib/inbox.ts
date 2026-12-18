@@ -1,35 +1,40 @@
 // Meetings come from the lemlist inbox: a conversation tagged "meeting booked" is one booked meeting.
 // The tag holds no client, so the client is the one whose campaign the person last replied to.
-import { lemlist } from "./apis";
+import { lemlist, type BantScorer, type InboxMsg } from "./apis";
 import type { Config, MeetingCfg } from "./config";
 import { ymd } from "./dates";
 import { q } from "./db";
 
 export const DEFAULT_TAG = "meeting booked";
 /** What we learned about a tagged contact, kept between runs so each one is looked up once. */
-export type InboxCache = Record<string, { at: string; campaignId?: string; leadId?: string }>;
+export type InboxCache = Record<string, { at: string; campaignId?: string; leadId?: string; /** Chat state when Claude last tried to score it. */ triedAt?: string }>;
 const norm = (s: string) => s.toLowerCase().replace(/\s+/g, " ").trim();
 
-// BANT lives on the lemlist contact. Four number fields hold a score typed by hand (1 to 3).
-// One AI column holds lemlist's own guess as text, like "B=1 A=3 N=2 T=1". A hand score always wins.
-const PARTS = [["budget", "bantBudget", "B"], ["authority", "bantAuthority", "A"], ["need", "bantNeed", "N"], ["timeline", "bantTimeline", "T"]] as const;
-export const DEFAULT_AUTO_FIELD = "bANTAuto";
+// BANT lives on the lemlist contact, in four number fields (1 to 3). People edit them from the team page or in lemlist.
+// A chat with no score yet is scored once by Claude, and the result is written into the same fields.
+export const BANT_FIELDS = { budget: "bantBudget", authority: "bantAuthority", need: "bantNeed", timeline: "bantTimeline" } as const;
+type Part = keyof typeof BANT_FIELDS;
+const PARTS = Object.keys(BANT_FIELDS) as Part[];
 const score = (v: unknown) => { const n = Number(v); return v !== "" && v != null && Number.isInteger(n) && n >= 1 && n <= 3 ? n : undefined; };
-export function bantFromFields(fields: Record<string, unknown>, autoField = DEFAULT_AUTO_FIELD) {
-  const auto = String(fields[autoField] ?? ""), out: Partial<Record<(typeof PARTS)[number][0], number>> = {};
-  let hand = 0;
-  for (const [key, field, letter] of PARTS) {
-    const h = score(fields[field]), a = score(auto.match(new RegExp(`\\b${letter}\\s*[=:]\\s*([1-3])\\b`, "i"))?.[1]);
-    if (h) hand++;
-    if (h ?? a) out[key] = h ?? a;
-  }
-  return { scores: out, by: Object.keys(out).length < 4 ? "none" : hand ? "hand" : "auto" } as const;
+export function bantFromFields(fields: Record<string, unknown>) {
+  const out: Partial<Record<Part, number>> = {};
+  for (const k of PARTS) { const v = score(fields[BANT_FIELDS[k]]); if (v) out[k] = v; }
+  return out;
+}
+const plain = (s: string) => s.replace(/<(style|script)[^>]*>[\s\S]*?<\/\1>/gi, " ").replace(/<[^>]+>/g, " ").replace(/&nbsp;/g, " ").replace(/&amp;/g, "&").replace(/\s+/g, " ").trim();
+/** The chat as plain lines, oldest first, cut to the newest part if it is long. */
+export function transcript(msgs: InboxMsg[], max = 6000) {
+  const lines = msgs.filter((m) => m.createdAt).sort((a, b) => (a.createdAt! < b.createdAt! ? -1 : 1)).map((m) => {
+    const t = plain(`${m.subject ? m.subject + ": " : ""}${m.message ?? m.body ?? m.text ?? ""}`).slice(0, 1500);
+    return t ? `${/repl/i.test(m.type ?? "") ? "PROSPECT" : "US"}: ${t}` : "";
+  }).filter(Boolean).join("\n");
+  return lines.length > max ? lines.slice(-max) : lines;
 }
 
-export async function meetingsFromInbox(api: ReturnType<typeof lemlist>, cfg: Config, cache: InboxCache = {}) {
+export async function meetingsFromInbox(api: ReturnType<typeof lemlist>, cfg: Config, cache: InboxCache = {}, scorer?: BantScorer) {
   const want = norm(cfg.meetingTag ?? DEFAULT_TAG), problems: string[] = [];
   const label = (await api.inboxLabels()).find((l) => norm(l.name ?? "") === want);
-  if (!label) return { meetings: [] as MeetingCfg[], problems: [`No lemlist inbox tag named "${cfg.meetingTag ?? DEFAULT_TAG}". No meetings shown.`], cache, tagged: 0, noCampaign: 0, scored: { hand: 0, auto: 0, none: 0 } };
+  if (!label) return { meetings: [] as MeetingCfg[], problems: [`No lemlist inbox tag named "${cfg.meetingTag ?? DEFAULT_TAG}". No meetings shown.`], cache, tagged: 0, noCampaign: 0, scored: { had: 0, ai: 0, none: 0, failed: 0 } };
 
   // The same conversation sits in several teammates' inboxes. Count each contact once.
   const tagged = new Map<string, { name: string; at: string }>();
@@ -41,15 +46,16 @@ export async function meetingsFromInbox(api: ReturnType<typeof lemlist>, cfg: Co
     }
 
   const next: InboxCache = {}, meetings: MeetingCfg[] = [], lost = new Map<string, number>();
-  const scored = { hand: 0, auto: 0, none: 0 };
+  const scored = { had: 0, ai: 0, none: 0, failed: 0 };
   for (const [id, t] of tagged) {
     let contact: ReturnType<typeof api.contact> | undefined;
     const getContact = () => (contact ??= api.contact(id).catch(() => ({ campaigns: [] as string[], fields: {} as Record<string, unknown> })));
     let hit = cache[id];
     if (!hit || hit.at !== t.at || !hit.campaignId) {
+      const triedAt = hit?.triedAt;
       const msgs = (await api.inboxMessages(id)).filter((m) => m.campaignId && m.createdAt).sort((a, b) => (a.createdAt! < b.createdAt! ? 1 : -1));
       const m = msgs.find((x) => /repl/i.test(x.type ?? "")) ?? msgs[0];
-      hit = { at: t.at, campaignId: m?.campaignId, leadId: m?.leadId };
+      hit = { at: t.at, campaignId: m?.campaignId, leadId: m?.leadId, triedAt };
       // Some chats (LinkedIn or WhatsApp only) carry no campaign on their messages. Then use the contact's newest campaign that a client owns.
       if (!hit.campaignId) {
         const ids = (await getContact()).campaigns;
@@ -64,12 +70,36 @@ export async function meetingsFromInbox(api: ReturnType<typeof lemlist>, cfg: Co
     const company = hit.leadId ? (await q<{ lead_company: string }>(
       `select lead_company from activities where lead_id = $1 and lead_company is not null and lead_company <> '' order by created_at desc limit 1`, [hit.leadId]))[0]?.lead_company : undefined;
     const when = t.at && !Number.isNaN(Date.parse(t.at)) ? ymd(new Date(t.at), cfg.timezone ?? "UTC") : undefined;
-    // Scores can change at any time in lemlist, so they are read fresh on every run.
-    const bant = bantFromFields((await getContact()).fields, cfg.bantAutoField);
-    scored[bant.by]++;
-    meetings.push({ client: camp.client, lead: t.name, status: "booked", ...(company ? { company } : {}), ...(when ? { date: when } : {}), ...bant.scores });
+    // Scores can change at any time, so they are read fresh on every run.
+    const c = await getContact();
+    let bant = bantFromFields(c.fields);
+    if (Object.keys(bant).length === 4) scored.had++;
+    else if (scorer && hit.triedAt !== t.at) {
+      // Not scored yet: ask Claude once per state of the chat. Only parts with no valid score are written, so a number typed by a person stays.
+      try {
+        const chat = transcript(await api.inboxMessages(id));
+        const ai = chat ? await scorer(chat, String(c.fields.jobTitle ?? "")) : null;
+        if (ai) {
+          const missing = Object.fromEntries(PARTS.filter((k) => !bant[k]).map((k) => [BANT_FIELDS[k], ai[k]]));
+          await api.setContactFields(id, missing);
+          bant = { ...ai, ...bant }; scored.ai++;
+        } else scored.none++;
+        hit.triedAt = t.at;
+      } catch { scored.failed++; }
+    } else scored.none++;
+    meetings.push({ client: camp.client, lead: t.name, status: "booked", contactId: id, ...(company ? { company } : {}), ...(when ? { date: when } : {}), ...bant });
   }
   const n = [...lost.values()].reduce((a, b) => a + b, 0);
   if (n) problems.push(`${n} tagged ${n === 1 ? "chat is" : "chats are"} not counted: no client owns the campaign (${[...lost].slice(0, 4).map(([k, v]) => `${k}: ${v}`).join("; ")}${lost.size > 4 ? "; …" : ""}).`);
   return { meetings, problems, cache: next, tagged: tagged.size, noCampaign: lost.get("no campaign found") ?? 0, scored };
 }
+
+/** Score edits sent from the team page. Anything not exactly the expected shape is dropped. */
+export function parseEdits(raw: string) {
+  let list: unknown; try { list = JSON.parse(raw); } catch { return []; }
+  const ok = (v: unknown): v is number => Number.isInteger(v) && (v as number) >= 1 && (v as number) <= 3;
+  return (Array.isArray(list) ? list.slice(0, 200) : []).flatMap((e) =>
+    e && typeof e.c === "string" && /^ctc_[A-Za-z0-9]{5,40}$/.test(e.c) && ok(e.b) && ok(e.a) && ok(e.n) && ok(e.t)
+      ? [{ contactId: e.c as string, fields: { [BANT_FIELDS.budget]: e.b, [BANT_FIELDS.authority]: e.a, [BANT_FIELDS.need]: e.n, [BANT_FIELDS.timeline]: e.t } }] : []);
+}
+

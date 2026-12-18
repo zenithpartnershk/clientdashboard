@@ -17,7 +17,7 @@ export function normType(t: string): TypeName | null {
 
 export type MeetingRow = { status: "booked" | "in_process"; date: string | null; budget: number | null; authority: number | null; need: number | null; timeline: number | null;
   /** In client files only when that client has showCompanies on. */ company?: string | null;
-  /** Team file only. */ lead?: string; note?: string | null; client?: string };
+  /** Team file only. */ lead?: string; note?: string | null; client?: string; contactId?: string | null };
 
 export type ClientPayload = {
   kind: "client"; name: string; tz: string; generatedAt: string; syncOk: boolean; lastOkAt: string | null; minCallMessages: number;

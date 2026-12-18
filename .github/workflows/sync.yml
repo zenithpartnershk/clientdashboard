@@ -3,6 +3,11 @@ on:
   schedule:
     - cron: "7 * * * *"   # every hour
   workflow_dispatch:
+    inputs:
+      scores:
+        description: "BANT score edits from the team page (leave empty for a plain refresh)"
+        required: false
+        default: ""
   push:
     branches: [main]
 
@@ -38,6 +43,14 @@ jobs:
           key: store-${{ github.run_id }}
           restore-keys: store-
 
+      # A score edited on the team page is written to lemlist first, so the refresh below picks it up.
+      - name: Apply score edits
+        if: github.event_name == 'workflow_dispatch' && inputs.scores != ''
+        run: npx tsx scripts/set-scores.mts
+        env:
+          SCORES: ${{ inputs.scores }}
+          LEMLIST_API_KEY: ${{ secrets.LEMLIST_API_KEY }}
+
       - name: Sync and write data files
         id: data
         run: npx tsx scripts/build-data.mts
@@ -46,6 +59,7 @@ jobs:
           STORE_KEY: ${{ secrets.STORE_KEY }}
           LEMLIST_API_KEY: ${{ secrets.LEMLIST_API_KEY }}
           ELEVENLABS_API_KEY: ${{ secrets.ELEVENLABS_API_KEY }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
 
       - name: Save store
         uses: actions/cache/save@v4

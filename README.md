@@ -59,10 +59,16 @@ Remove the tag and it drops off.
 ### BANT scores live on the lemlist contact
 
 Four contact fields hold the score, each 1 to 3: `BANT Budget`, `BANT Authority`, `BANT Need`, `BANT Timeline`.
-Open the contact in lemlist, type the number, and the next run shows it. A meeting shows a score once all four are filled.
+A meeting shows a score once all four are filled.
 
-An AI column can fill the score for you. It writes text like `B=1 A=3 N=2 T=1` into a field named `bANTAuto`
-(change the name with `"bantAutoField"` in the config). A number typed by hand always wins over the AI one.
+- **Scored for you.** With an `ANTHROPIC_API_KEY` secret set, the refresh reads the chat of each tagged contact
+  that has no score, asks Claude for one, and writes it into the four fields. Each chat is scored once.
+  It never replaces a number that is already there. Without the secret, nothing is scored automatically.
+- **Edit on the team page.** Press Edit score beside a meeting, pick the numbers, save. The page starts this
+  workflow, which writes the score to lemlist and rebuilds every page. That takes about three minutes.
+  The first save on a device asks for a GitHub token: a fine-grained token for this repository only,
+  with the Actions permission set to read and write. It stays in that browser.
+- **Or edit in lemlist.** Change the fields on the contact. The next hourly run shows it.
 
 A config change shows up on the next run. Run the workflow by hand to see it sooner.
 

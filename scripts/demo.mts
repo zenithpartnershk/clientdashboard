@@ -14,8 +14,8 @@ const cfg = parseConfig(JSON.stringify({
   ],
   meetings: [
     { client: "Acme Demo", lead: "Demo Lead 12", company: "Demo Co 12", status: "booked", date: new Date(Date.now() - 3 * 864e5).toISOString().slice(0, 10), note: "Met on video. Wants a proposal.", budget: 3, authority: 3, need: 2, timeline: 2 },
-    { client: "Acme Demo", lead: "Demo Lead 48", company: "Demo Co 8", status: "booked", date: new Date(Date.now() + 5 * 864e5).toISOString().slice(0, 10), budget: 1, authority: 2, need: 1, timeline: 1 },
-    { client: "Acme Demo", lead: "Demo Lead 5", company: "Demo Co 5", status: "booked", date: new Date(Date.now() - 1 * 864e5).toISOString().slice(0, 10), budget: 3, authority: 3, need: 3, timeline: 2 },
+    { client: "Acme Demo", lead: "Demo Lead 48", contactId: "ctc_demo48", company: "Demo Co 8", status: "booked", date: new Date(Date.now() + 5 * 864e5).toISOString().slice(0, 10), budget: 1, authority: 2, need: 1, timeline: 1 },
+    { client: "Acme Demo", lead: "Demo Lead 5", contactId: "ctc_demo05", company: "Demo Co 5", status: "booked", date: new Date(Date.now() - 1 * 864e5).toISOString().slice(0, 10), budget: 3, authority: 3, need: 3, timeline: 2 },
     { client: "Acme Demo", lead: "Demo Lead 20", company: "Demo Co 20", status: "booked", date: new Date(Date.now() - 2 * 864e5).toISOString().slice(0, 10), budget: 2, authority: 3, need: 3, timeline: 3 },
     { client: "Acme Demo", lead: "Demo Lead 21", company: "Demo Co 21", status: "booked", date: new Date(Date.now() - 3 * 864e5).toISOString().slice(0, 10), budget: 2, authority: 2, need: 2, timeline: 1 },
     { client: "Acme Demo", lead: "Demo Lead 22", company: "Demo Co 22", status: "booked", date: new Date(Date.now() - 4 * 864e5).toISOString().slice(0, 10), budget: 3, authority: 3, need: 2, timeline: 2 },
