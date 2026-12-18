@@ -54,7 +54,15 @@ Remove the tag and it drops off.
 - The company comes from the lead's campaign data.
 - A tagged chat whose campaign belongs to no client is not counted. The team page says how many.
 - Use another tag name with `"meetingTag": "your tag"` in the config.
-- `meetings[]` in the config still works, for a meeting with BANT scores you want to add by hand.
+- `meetings[]` in the config still works, for a meeting you want to add by hand.
+
+### BANT scores live on the lemlist contact
+
+Four contact fields hold the score, each 1 to 3: `BANT Budget`, `BANT Authority`, `BANT Need`, `BANT Timeline`.
+Open the contact in lemlist, type the number, and the next run shows it. A meeting shows a score once all four are filled.
+
+An AI column can fill the score for you. It writes text like `B=1 A=3 N=2 T=1` into a field named `bANTAuto`
+(change the name with `"bantAutoField"` in the config). A number typed by hand always wins over the AI one.
 
 A config change shows up on the next run. Run the workflow by hand to see it sooner.
 

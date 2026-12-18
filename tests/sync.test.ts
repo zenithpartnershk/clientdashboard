@@ -184,16 +184,22 @@ test("booked meetings come from the inbox tag", async () => {
       c6: [],
       c7: [{ type: "linkedinReplied", createdAt: "2026-12-01T00:00:00Z" }],
     },
-    contacts: { c7: { campaigns: [{ campaignId: "cam_unknown" }, { campaignId: globex }] } },
+    contacts: {
+      // c1: lemlist AI guessed all four, then someone typed a new Need by hand. The hand score wins.
+      c1: { fields: { bANTAuto: "B=1 A=3 N=2 T=1", bantNeed: 3, bantTimeline: "" } },
+      c3: { fields: { bantBudget: "2", bantAuthority: 9 } }, // half scored and one out of range: kept as far as it goes
+      c7: { campaigns: [{ campaignId: "cam_unknown" }, { campaignId: globex }], fields: { bANTAuto: " b: 2, a: 2, n: 3, t: 3 " } },
+    },
   };
   const base = fakeApi([], [], [], inbox);
   const api = lemlist("k", (async (u: string | URL) => { if (/\/api\/inbox\/c/.test(String(u))) lookups++; return base(u); }) as typeof fetch);
   const r = await meetingsFromInbox(api, { ...cfg, timezone: "Asia/Singapore" });
   expect(r.meetings).toEqual([
-    { client: "Acme", lead: "Person c1", status: "booked", company: lead.lead_company, date: "2026-12-02" },
-    { client: "Globex", lead: "Person c3", status: "booked", date: "2026-12-02" }, // 18:30 UTC is the next day in Singapore
-    { client: "Globex", lead: "Person c7", status: "booked", date: "2026-12-02" }, // no campaign on the messages: taken from the contact
+    { client: "Acme", lead: "Person c1", status: "booked", company: lead.lead_company, date: "2026-12-02", budget: 1, authority: 3, need: 3, timeline: 1 },
+    { client: "Globex", lead: "Person c3", status: "booked", date: "2026-12-02", budget: 2 }, // 18:30 UTC is the next day in Singapore
+    { client: "Globex", lead: "Person c7", status: "booked", date: "2026-12-02", budget: 2, authority: 2, need: 3, timeline: 3 }, // no campaign on the messages: taken from the contact
   ]);
+  expect(r.scored).toEqual({ hand: 1, auto: 1, none: 1 });
   expect(r.problems).toHaveLength(1);
   expect(r.problems[0]).toMatch(/^2 tagged chats are not counted/);
   expect(lookups).toBe(5);

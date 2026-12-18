@@ -16,7 +16,7 @@ export type ClientCfg = {
 export type Config = {
   timezone?: string; minCallMessages?: number; teamToken: string; clients: ClientCfg[]; meetings?: MeetingCfg[];
   /** Name of the lemlist inbox tag that marks a booked meeting. Default "meeting booked". */
-  meetingTag?: string;
+  meetingTag?: string; bantAutoField?: string;
 };
 
 export function parseConfig(raw: string): Config {
