@@ -13,7 +13,7 @@ const norm = (s: string) => s.toLowerCase().replace(/\s+/g, " ").trim();
 export async function meetingsFromInbox(api: ReturnType<typeof lemlist>, cfg: Config, cache: InboxCache = {}) {
   const want = norm(cfg.meetingTag ?? DEFAULT_TAG), problems: string[] = [];
   const label = (await api.inboxLabels()).find((l) => norm(l.name ?? "") === want);
-  if (!label) return { meetings: [] as MeetingCfg[], problems: [`No lemlist inbox tag named "${cfg.meetingTag ?? DEFAULT_TAG}". No meetings shown.`], cache };
+  if (!label) return { meetings: [] as MeetingCfg[], problems: [`No lemlist inbox tag named "${cfg.meetingTag ?? DEFAULT_TAG}". No meetings shown.`], cache, tagged: 0, noCampaign: 0 };
 
   // The same conversation sits in several teammates' inboxes. Count each contact once.
   const tagged = new Map<string, { name: string; at: string }>();
@@ -43,5 +43,5 @@ export async function meetingsFromInbox(api: ReturnType<typeof lemlist>, cfg: Co
   }
   const n = [...lost.values()].reduce((a, b) => a + b, 0);
   if (n) problems.push(`${n} tagged ${n === 1 ? "chat is" : "chats are"} not counted: no client owns the campaign (${[...lost].slice(0, 4).map(([k, v]) => `${k}: ${v}`).join("; ")}${lost.size > 4 ? "; …" : ""}).`);
-  return { meetings, problems, cache: next };
+  return { meetings, problems, cache: next, tagged: tagged.size, noCampaign: lost.get("no campaign found") ?? 0 };
 }

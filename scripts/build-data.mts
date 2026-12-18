@@ -53,7 +53,7 @@ if (process.env.LEMLIST_API_KEY) {
     const r = await meetingsFromInbox(lemlist(process.env.LEMLIST_API_KEY), cfg, JSON.parse((await getState("inbox_cache")) ?? "{}"));
     list = r.meetings; result.errors.push(...r.problems);
     await setState("inbox_meetings", JSON.stringify(list)); await setState("inbox_cache", JSON.stringify(r.cache));
-    console.log(`Inbox tag: ${list.length} booked meetings, ${r.problems.length} notes.`);
+    console.log(`Inbox tag: ${r.tagged} tagged chats, ${list.length} counted, ${r.tagged - list.length} not counted (${r.noCampaign} with no campaign found).`);
   } catch (e) { result.errors.push(`Booked meetings could not be read from the lemlist inbox (${e instanceof Error ? e.message : e}). Showing the last good list.`); }
   cfg.meetings = [...(cfg.meetings ?? []), ...list];
 }
