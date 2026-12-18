@@ -164,3 +164,8 @@ tr.editrow > td { background: var(--surface); position: sticky; left: 0; }
 .linkish.edit { display: inline-block; min-height: 28px; margin-left: var(--s2); }
 @media (max-width: 640px) { .scoreform { grid-template-columns: repeat(2, minmax(0, 1fr)); max-width: calc(100vw - 48px); } }
 @media (pointer: coarse) { .linkish.edit { min-height: 44px; } }
+/* Team meetings table: names and companies wrap, so the table fits the page instead of scrolling sideways. */
+.teammeet td:first-child { white-space: normal; min-width: 140px; max-width: 280px; }
+.teammeet .co { display: block; }
+.teammeet td.wrap { min-width: 160px; }
+.teammeet .bant { min-width: 240px; }
